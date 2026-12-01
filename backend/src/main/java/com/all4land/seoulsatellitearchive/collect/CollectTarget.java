@@ -49,6 +49,8 @@ public class CollectTarget extends BaseEntity {
 
     private boolean enabled;
 
+    private boolean autoArchive;
+
     public CollectTarget(
             ImageCollection collection, MultiPolygon aoi, String scheduleCron, Duration lookback, boolean enabled) {
         this.collection = collection;

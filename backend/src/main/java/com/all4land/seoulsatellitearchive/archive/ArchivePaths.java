@@ -19,7 +19,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
-// 아카이브 상대 경로(13-9): {constellation}/{product}/{grid}/{촬영 UTC}_{source_id}/{파일 이름}.
+// 아카이브 상대 경로: {constellation}/{product}/{grid}/{촬영 UTC}_{source_id}/{파일 이름}.
 // 경로는 한 번 만들어 archive_path로 저장하고 다시 계산하지 않는다. 대소문자는 바꾸지 않는다
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ArchivePaths {

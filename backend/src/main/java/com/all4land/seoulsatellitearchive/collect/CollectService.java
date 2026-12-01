@@ -1,5 +1,6 @@
 package com.all4land.seoulsatellitearchive.collect;
 
+import com.all4land.seoulsatellitearchive.archive.ArchiveService;
 import com.all4land.seoulsatellitearchive.collect.ItemMapper.Mapped;
 import com.all4land.seoulsatellitearchive.collect.dto.CollectRunResponse;
 import com.all4land.seoulsatellitearchive.collect.dto.CollectRunSearchRequest;
@@ -62,6 +63,7 @@ public class CollectService {
     private final CollectBandRuleRepository collectBandRuleRepository;
     private final CollectSarRuleRepository collectSarRuleRepository;
     private final ImageService imageService;
+    private final ArchiveService archiveService;
     private final StacProviderClient stacProviderClient;
     private final CmrProviderClient cmrProviderClient;
     private final Validator validator;
@@ -89,7 +91,10 @@ public class CollectService {
             Instant windowTo,
             Set<String> commonNames,
             List<CollectBandRule> bandRules,
-            List<CollectSarRule> sarRules) {}
+            List<CollectSarRule> sarRules,
+            boolean autoArchive) {}
+
+    private record Saved(SaveResult result, Long imageId) {}
 
     // 실행 하나의 진행 상황. 검색 클라이언트가 페이지마다 부르는 람다 안에서 바꾸므로 지역 변수 대신 객체에 담는다
     private static final class RunProgress {
@@ -222,7 +227,8 @@ public class CollectService {
                         .map(BandCommonName::getName)
                         .collect(Collectors.toUnmodifiableSet()),
                 collectBandRuleRepository.findByCollection(collection.getId()),
-                collectSarRuleRepository.findByCollection(collection.getId()));
+                collectSarRuleRepository.findByCollection(collection.getId()),
+                target.isAutoArchive());
     }
 
     // 실행 기록과 영상은 각각 따로 커밋한다. 영상 하나가 실패해도 나머지는 저장되고, 실행이 실패해도 기록이 남는다.
@@ -279,16 +285,35 @@ public class CollectService {
     }
 
     private void saveCounting(RunContext context, JsonNode item, RunProgress progress) {
+        Saved saved;
         try {
-            switch (transactionTemplate.execute(status -> save(context, item))) {
-                case INSERTED -> progress.inserted++;
-                case UPDATED -> progress.updated++;
-                case UNCHANGED -> {}
-            }
+            saved = transactionTemplate.execute(status -> save(context, item));
         } catch (RuntimeException e) {
             String sourceId = item.path("id").asString("(id 없음)");
             log.warn("영상을 건너뜁니다 runId={} sourceId={}", context.runId(), sourceId, e);
             progress.skips.add(new CollectRunSkip(sourceId, reason(e)));
+            return;
+        }
+        switch (saved.result()) {
+            case INSERTED -> progress.inserted++;
+            case UPDATED -> progress.updated++;
+            case UNCHANGED -> {}
+        }
+        if (context.autoArchive()) {
+            archive(saved);
+        }
+    }
+
+    // 영상 메타데이터와 따로 커밋한다. 아카이빙 요청이 실패해도 저장한 영상 메타데이터는 남는다
+    private void archive(Saved saved) {
+        try {
+            switch (saved.result()) {
+                case INSERTED -> archiveService.enqueue(saved.imageId());
+                case UPDATED -> archiveService.refresh(saved.imageId());
+                case UNCHANGED -> {}
+            }
+        } catch (RuntimeException e) {
+            log.warn("아카이빙 요청 실패 imageId={}", saved.imageId(), e);
         }
     }
 
@@ -311,7 +336,7 @@ public class CollectService {
     }
 
     // 출처 갱신 일시가 그대로면 바뀐 것이 없다고 보고 건드리지 않는다
-    private SaveResult save(RunContext context, JsonNode item) {
+    private Saved save(RunContext context, JsonNode item) {
         Mapped mapped = ItemMappers.find(context.collectionCode())
                 .orElseThrow(() -> new IllegalStateException("매퍼가 없는 컬렉션입니다: " + context.collectionCode()))
                 .map(item, context.collectionId());
@@ -324,7 +349,7 @@ public class CollectService {
                 ? null
                 : request.getSourceUpdatedAt().toInstant();
         if (existing.isPresent() && Objects.equals(existing.get().getSourceUpdatedAt(), sourceUpdatedAt)) {
-            return SaveResult.UNCHANGED;
+            return new Saved(SaveResult.UNCHANGED, existing.get().getId());
         }
         SatelliteImage image = existing.orElseGet(
                 () -> new SatelliteImage(collectTargetRepository.getReferenceById(context.targetId())));
@@ -332,7 +357,7 @@ public class CollectService {
         satelliteImageRepository.saveAndFlush(image);
         syncFiles(image, completeBands(mapped.files(), context));
         imageService.replaceSar(image, completeSar(request.getSar(), context));
-        return existing.isPresent() ? SaveResult.UPDATED : SaveResult.INSERTED;
+        return new Saved(existing.isPresent() ? SaveResult.UPDATED : SaveResult.INSERTED, image.getId());
     }
 
     // 출처가 주지 않은 SAR 해상도는 촬영 모드로 SAR 규칙(collect_sar_rule)에서 채운다

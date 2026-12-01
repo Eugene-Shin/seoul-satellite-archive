@@ -73,6 +73,7 @@ class CollectServiceTest {
     // seed 대상은 남기고 그 실행 이력·수집 영상과, 이 테스트가 만든 대상만 지운다
     @AfterEach
     void tearDown() {
+        jdbc.update("UPDATE collect_target SET auto_archive = FALSE");
         jdbc.update("DELETE FROM satellite_image WHERE collect_target_id = ?", targetId);
         jdbc.update("DELETE FROM collect_run WHERE target_id = ?", targetId);
         for (Long created : createdTargetIds) {
@@ -102,6 +103,67 @@ class CollectServiceTest {
                         SELECT count(*) FROM image_file f JOIN satellite_image i ON i.image_id = f.image_id
                         WHERE i.source_id = 'S2B_T52SCG_20261028T022157_L2A'
                         """)).isEqualTo(23);
+        assertThat(count("SELECT count(*) FROM archive_file")).isZero();
+    }
+
+    // 자동 아카이빙이 켜진 대상은 수집한 영상의 파일을 대기열에 넣는다. 경로는 규칙 밴드가 붙은 뒤의 이름이다
+    @Test
+    void autoArchiveQueuesCollectedFilesWithRuleBandNames() throws IOException {
+        targetId = jdbc.queryForObject("""
+                SELECT t.target_id FROM collect_target t
+                JOIN image_collection c ON c.collection_id = t.collection_id
+                WHERE c.code = 'C2021957657-LPCLOUD'
+                """, Long.class);
+        jdbc.update("UPDATE collect_target SET auto_archive = TRUE WHERE target_id = ?", targetId);
+        JsonNode l30;
+        try (InputStream in = CollectServiceTest.class.getResourceAsStream("/collect/hls-search.json")) {
+            l30 = JsonMapper.shared().readTree(in).path("items").get(0);
+        }
+        doAnswer(invocation -> {
+                    invocation.<PageHandler>getArgument(5).handle(List.of(l30));
+                    return true;
+                })
+                .when(cmrClient)
+                .search(any(), any(), any(), any(), any(), any());
+
+        runOneOff();
+
+        assertThat(jdbc.queryForList("SELECT archive_path FROM archive_file", String.class))
+                .anyMatch(path -> path.endsWith("/B05_nir08.tif"))
+                .allMatch(path -> path.startsWith("HLS/L30/52SCG/"));
+        assertThat(count("SELECT count(*) FROM archive_file WHERE status <> 'QUEUED'"))
+                .isZero();
+    }
+
+    // 출처가 갱신한 영상은 받은 파일과 실패한 파일을 다시 받는다
+    @Test
+    void autoArchiveRequeuesFilesOfUpdatedImage() throws IOException {
+        jdbc.update("UPDATE collect_target SET auto_archive = TRUE WHERE target_id = ?", targetId);
+        stubSearch(items());
+        runOneOff();
+        jdbc.update("UPDATE archive_file SET status = 'ARCHIVED', size_bytes = 1, archived_at = now()");
+        jdbc.update("""
+                UPDATE archive_file SET status = 'FAILED', failure_reason = 'x'
+                WHERE file_id = (SELECT min(f.file_id) FROM image_file f JOIN satellite_image i ON i.image_id = f.image_id
+                                 WHERE i.source_id = ?)
+                """, changedSourceId());
+        List<JsonNode> changed = items();
+        ((ObjectNode) changed.get(0).path("properties")).put("updated", "2026-11-01T00:00:00Z");
+        stubSearch(changed);
+
+        runOneOff();
+
+        assertThat(count("""
+                        SELECT count(*) FROM archive_file a JOIN image_file f ON f.file_id = a.file_id
+                        JOIN satellite_image i ON i.image_id = f.image_id
+                        WHERE i.source_updated_at = '2026-11-01T00:00:00Z'
+                          AND (a.status <> 'QUEUED' OR a.failure_reason IS NOT NULL)
+                        """)).isZero();
+        assertThat(count("""
+                        SELECT count(*) FROM archive_file a JOIN image_file f ON f.file_id = a.file_id
+                        JOIN satellite_image i ON i.image_id = f.image_id
+                        WHERE i.source_updated_at <> '2026-11-01T00:00:00Z' AND a.status = 'ARCHIVED'
+                        """)).isPositive();
     }
 
     // 단건 실행의 성공은 다음 조회 시작점이 되지 않는다
@@ -481,6 +543,10 @@ class CollectServiceTest {
                 })
                 .when(stacClient)
                 .search(any(), any(), any(), any(), any(), any());
+    }
+
+    private static String changedSourceId() throws IOException {
+        return items().get(0).path("id").asString();
     }
 
     private long count(String sql, Object... args) {

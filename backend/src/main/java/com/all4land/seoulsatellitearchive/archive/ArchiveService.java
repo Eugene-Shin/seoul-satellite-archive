@@ -68,6 +68,14 @@ public class ArchiveService {
         return created.size();
     }
 
+    // 출처가 갱신한 영상: 받은·실패한 파일을 다시 받게 되돌리고, 새로 생긴 파일을 넣는다.
+    // 내용이 그대로인 파일은 워커가 ETag로 확인하고 받지 않는다
+    @Transactional
+    public int refresh(Long imageId) {
+        archiveFileRepository.requeue(imageId);
+        return enqueue(imageId);
+    }
+
     // 대기열이 비었으면 false
     public boolean processNext() {
         Claim claim = transactionTemplate.execute(status -> archiveFileRepository

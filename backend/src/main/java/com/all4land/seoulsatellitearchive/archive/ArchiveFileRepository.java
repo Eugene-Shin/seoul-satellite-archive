@@ -3,6 +3,7 @@ package com.all4land.seoulsatellitearchive.archive;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> {
@@ -18,4 +19,15 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
 
     @Query("select a from ArchiveFile a where a.file.image.id = :imageId")
     List<ArchiveFile> findByImage(Long imageId);
+
+    // 받은 파일과 실패한 파일을 다시 받게 한다. 받는 중이거나 이미 대기 중인 파일은 그대로 둔다
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update ArchiveFile a
+            set a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.QUEUED, a.failureReason = null
+            where a.fileId in (select f.id from ImageFile f where f.image.id = :imageId)
+              and a.status in (com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.ARCHIVED,
+                               com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.FAILED)
+            """)
+    int requeue(Long imageId);
 }

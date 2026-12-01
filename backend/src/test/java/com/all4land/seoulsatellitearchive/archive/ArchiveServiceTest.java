@@ -97,6 +97,45 @@ class ArchiveServiceTest {
                 .isEqualTo("SENTINEL-1/SLC/ASC-127/20260111T093000_fx_s1/original.zip");
     }
 
+    // 출처가 갱신한 영상: 받은·실패한 파일은 다시 받고, 행이 없던 파일은 새로 넣는다
+    @Test
+    void refreshRequeuesArchivedAndFailedFiles() {
+        insertQueued("t/a.tif", ETAG);
+        jdbc.update("""
+                UPDATE archive_file SET status = 'ARCHIVED', size_bytes = 1, archived_at = now() WHERE file_id = ?
+                """, fileId);
+        jdbc.update("""
+                INSERT INTO archive_file (file_id, status, archive_path, failure_reason)
+                SELECT file_id, 'FAILED', 't/b.tif', '출처가 500으로 응답했습니다.'
+                FROM image_file WHERE href = 'https://fx.test/s2/B01.tif'
+                """);
+        long imageId =
+                jdbc.queryForObject("SELECT image_id FROM satellite_image WHERE source_id = 'fx-s2-low'", Long.class);
+
+        assertThat(archiveService.refresh(imageId)).isEqualTo(3);
+        entityManager.flush();
+
+        assertThat(jdbc.queryForList("""
+                        SELECT a.status || ' ' || coalesce(a.failure_reason, '-')
+                        FROM archive_file a JOIN image_file f ON f.file_id = a.file_id
+                        WHERE f.image_id = ?
+                        """, String.class, imageId)).hasSize(5).containsOnly("QUEUED -");
+    }
+
+    // 이미 받은 파일이 출처와 같으면(304) 다시 받지 않는다
+    @Test
+    void skipsUnchangedFileOnRedownload() throws IOException {
+        insertQueued("t/a.tif", ETAG);
+        Path existing = properties.root().resolve("t/a.tif");
+        Files.createDirectories(existing.getParent());
+        Files.writeString(existing, "OLD");
+
+        archiveService.processNext();
+
+        assertThat(row()).containsEntry("status", "ARCHIVED").containsEntry("size_bytes", 3L);
+        assertThat(Files.readString(existing)).isEqualTo("OLD");
+    }
+
     // 이미 정한 경로는 다시 계산하지 않으므로 새 파일이 그 이름을 피한다
     @Test
     void enqueueAvoidsNamesAlreadyTaken() {
@@ -192,6 +231,10 @@ class ArchiveServiceTest {
         try (exchange) {
             receivedRange = exchange.getRequestHeaders().getFirst("Range");
             String ifRange = exchange.getRequestHeaders().getFirst("If-Range");
+            if (ETAG.equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
+                exchange.sendResponseHeaders(304, -1);
+                return;
+            }
             if (status != 200) {
                 exchange.sendResponseHeaders(status, -1);
                 return;

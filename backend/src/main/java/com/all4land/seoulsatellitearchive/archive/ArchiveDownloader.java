@@ -50,10 +50,12 @@ class ArchiveDownloader {
 
     record Downloaded(Path path, String extension, long sizeBytes) {}
 
-    // onEtag: 응답의 ETag를 받기 전에 저장해 두어야 끊겼을 때 이어받을 수 있다
+    // onEtag: 응답의 ETag를 받기 전에 저장해 두어야 끊겼을 때 이어받을 수 있다.
+    // 이미 받은 파일을 다시 받을 때는 If-None-Match로 물어서 그대로면(304) 받지 않는다
     Downloaded download(String href, Path target, String etag, Consumer<String> onEtag) {
         Path part = target.resolveSibling(target.getFileName() + ".part");
         long received = sizeOf(part);
+        boolean revalidate = received == 0 && etag != null && Files.exists(target);
         return restClient
                 .get()
                 .uri(URI.create(href))
@@ -61,9 +63,19 @@ class ArchiveDownloader {
                     if (received > 0 && etag != null) {
                         headers.set(HttpHeaders.RANGE, "bytes=" + received + "-");
                         headers.set(HttpHeaders.IF_RANGE, etag);
+                    } else if (revalidate) {
+                        headers.set(HttpHeaders.IF_NONE_MATCH, etag);
                     }
                 })
-                .exchange((request, response) -> save(response, target, part, received, onEtag));
+                .exchange((request, response) -> {
+                    if (revalidate && response.getStatusCode().value() == 304) {
+                        return new Downloaded(
+                                target,
+                                ArchivePaths.extension(target.getFileName().toString()),
+                                Files.size(target));
+                    }
+                    return save(response, target, part, received, onEtag);
+                });
     }
 
     // 206이면 이어 쓰고, 200이면(처음이거나 그사이 파일이 바뀌었으면) 처음부터 쓴다
