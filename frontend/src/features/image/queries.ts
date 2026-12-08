@@ -13,12 +13,14 @@ import {
 import {
     createImage,
     deleteImage,
+    fetchArchiveFiles,
     fetchCollections,
     fetchFilterOptions,
     fetchImageDetail,
     searchImages,
     updateImage,
 } from "@/features/image/api";
+import { isArchiveActive } from "@/features/image/imageText";
 import type { ImageSearchParams } from "@/features/image/types";
 
 const FILTER_OPTIONS_STALE_TIME = 5 * 60 * 1000;
@@ -79,6 +81,20 @@ export function useImageDetail(imageId: number) {
     return useQuery({
         queryKey: ["image", "detail", imageId],
         queryFn: ({ signal }) => fetchImageDetail(imageId, signal),
+    });
+}
+
+const ARCHIVE_POLL_MS = 10_000;
+
+// 대기 중·아카이빙 중인 파일이 있는 동안만 다시 받는다
+export function useArchiveFiles(imageId: number) {
+    return useQuery({
+        queryKey: ["image", "archive-files", imageId],
+        queryFn: ({ signal }) => fetchArchiveFiles(imageId, signal),
+        refetchInterval: (query) =>
+            query.state.data?.some((file) => isArchiveActive(file.status))
+                ? ARCHIVE_POLL_MS
+                : false,
     });
 }
 

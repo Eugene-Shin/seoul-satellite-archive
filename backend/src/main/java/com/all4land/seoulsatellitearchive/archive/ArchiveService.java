@@ -2,6 +2,7 @@ package com.all4land.seoulsatellitearchive.archive;
 
 import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Downloaded;
 import com.all4land.seoulsatellitearchive.archive.ArchivePaths.Scene;
+import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.collection.ImageCollection;
 import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.exception.BusinessException;
@@ -74,6 +75,25 @@ public class ArchiveService {
     public int refresh(Long imageId) {
         archiveFileRepository.requeue(imageId);
         return enqueue(imageId);
+    }
+
+    // 영상의 모든 파일. 확장자는 받은 값, 없으면 링크에서 뽑은 값
+    @Transactional(readOnly = true)
+    public List<ArchiveFileResponse> files(Long imageId) {
+        if (!satelliteImageRepository.existsById(imageId)) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        return archiveFileRepository.findFiles(imageId).stream()
+                .map(file -> {
+                    String extension =
+                            file.getExtension() != null ? file.getExtension() : ArchivePaths.extension(file.getHref());
+                    return new ArchiveFileResponse(
+                            file.getFileId(),
+                            file.getStatus(),
+                            extension.isEmpty() ? null : extension,
+                            file.getSizeBytes());
+                })
+                .toList();
     }
 
     // 대기열이 비었으면 false

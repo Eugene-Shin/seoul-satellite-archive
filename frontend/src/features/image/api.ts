@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+    archiveFileSchema,
     collectionSchema,
     imageDetailSchema,
     imageFilterOptionsSchema,
@@ -31,6 +32,15 @@ export function searchImages(params: ImageSearchParams, signal?: AbortSignal) {
 
 export function fetchImageDetail(imageId: number, signal?: AbortSignal) {
     return apiGet(`/api/images/${imageId}`, imageDetailSchema, {}, signal);
+}
+
+export function fetchArchiveFiles(imageId: number, signal?: AbortSignal) {
+    return apiGet(
+        `/api/images/${imageId}/archive-files`,
+        z.array(archiveFileSchema),
+        {},
+        signal,
+    );
 }
 
 export function createImage(request: ImageWriteRequest) {

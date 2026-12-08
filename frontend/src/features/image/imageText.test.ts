@@ -4,13 +4,34 @@ import {
     cloudCoverText,
     collectionOptionLabel,
     creditText,
+    fileSizeText,
     imageFileDetailText,
+    isArchiveActive,
     orbitDirectionText,
     providerText,
     resolutionText,
     satelliteText,
     sensorTypeText,
 } from "@/features/image/imageText";
+
+describe("fileSizeText", () => {
+    it("1024 단위로 올리고 소수 한 자리로 보여준다", () => {
+        expect(fileSizeText(null)).toBe("");
+        expect(fileSizeText(512)).toBe("512 B");
+        expect(fileSizeText(1536)).toBe("1.5 KB");
+        expect(fileSizeText(1.2 * 1024 ** 3)).toBe("1.2 GB");
+    });
+});
+
+describe("isArchiveActive", () => {
+    it("대기 중과 아카이빙 중만 진행 중으로 본다", () => {
+        expect(isArchiveActive("QUEUED")).toBe(true);
+        expect(isArchiveActive("ARCHIVING")).toBe(true);
+        expect(isArchiveActive("ARCHIVED")).toBe(false);
+        expect(isArchiveActive("FAILED")).toBe(false);
+        expect(isArchiveActive(null)).toBe(false);
+    });
+});
 
 describe("creditText", () => {
     const collection = {

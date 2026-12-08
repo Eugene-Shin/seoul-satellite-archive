@@ -2,6 +2,7 @@ package com.all4land.seoulsatellitearchive.archive;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.config.TestcontainersConfiguration;
 import com.sun.net.httpserver.HttpExchange;
@@ -150,6 +151,26 @@ class ArchiveServiceTest {
                         SELECT a.archive_path FROM archive_file a JOIN image_file f ON f.file_id = a.file_id
                         WHERE f.href = 'https://fx.test/s2/B01.tif'
                         """, String.class)).endsWith("/coastal_coastal_2.tif");
+    }
+
+    // 받은 파일은 받은 확장자·크기, 요청하지 않은 파일은 링크에서 뽑은 확장자만
+    @Test
+    void filesListsArchiveStateOfEveryFile() {
+        insertQueued("t/B04.jp2", null);
+        jdbc.update("""
+                UPDATE archive_file SET status = 'ARCHIVED', extension = 'jp2', size_bytes = 16, archived_at = now()
+                WHERE file_id = ?
+                """, fileId);
+        long imageId =
+                jdbc.queryForObject("SELECT image_id FROM satellite_image WHERE source_id = 'fx-s2-low'", Long.class);
+        long b01 = jdbc.queryForObject(
+                "SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B01.tif'", Long.class);
+
+        assertThat(archiveService.files(imageId))
+                .hasSize(5)
+                .contains(
+                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L),
+                        new ArchiveFileResponse(b01, null, "tif", null));
     }
 
     @Test

@@ -80,6 +80,20 @@ export const imageFileSchema = z.object({
     bands: z.array(imageFileBandSchema),
 });
 
+export const archiveStatusSchema = z.enum([
+    "QUEUED",
+    "ARCHIVING",
+    "ARCHIVED",
+    "FAILED",
+]);
+
+export const archiveFileSchema = z.object({
+    fileId: z.number(),
+    status: archiveStatusSchema.nullable(),
+    extension: z.string().nullable(),
+    sizeBytes: z.number().nullable(),
+});
+
 export const multiPolygonSchema = z.object({
     type: z.literal("MultiPolygon"),
     coordinates: z.array(z.array(z.array(z.array(z.number())))),

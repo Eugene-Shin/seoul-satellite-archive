@@ -1,4 +1,5 @@
 import type {
+    ArchiveStatus,
     Collection,
     ImageFile,
     ImageFileRole,
@@ -32,6 +33,34 @@ export const IMAGE_FILE_ROLE_NAMES: Record<ImageFileRole, string> = {
     THUMBNAIL: "썸네일",
     METADATA: "메타데이터",
 };
+
+// 실패는 아직 받지 않은 파일과 똑같이 빈칸으로 보인다(사유와 재시도는 관리 화면)
+export const ARCHIVE_STATUS_NAMES: Record<ArchiveStatus, string> = {
+    QUEUED: "대기 중",
+    ARCHIVING: "아카이빙 중",
+    ARCHIVED: "아카이빙 완료",
+    FAILED: "",
+};
+
+export function isArchiveActive(status: ArchiveStatus | null): boolean {
+    return status === "QUEUED" || status === "ARCHIVING";
+}
+
+const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+
+// 1024 단위, 소수 한 자리(1.2 GB). 바이트는 정수로
+export function fileSizeText(bytes: number | null): string {
+    if (bytes === null) {
+        return "";
+    }
+    let size = bytes;
+    let unit = 0;
+    while (size >= 1024 && unit < SIZE_UNITS.length - 1) {
+        size /= 1024;
+        unit++;
+    }
+    return unit === 0 ? `${size} B` : `${size.toFixed(1)} ${SIZE_UNITS[unit]}`;
+}
 
 // 픽셀 간격과 밴드 이름. 같은 이름도 제품마다 뜻이 달라서(HLS B05: L30 nir08, S30 rededge) 표준 이름을 괄호로 붙인다.
 // 출처에 이름이 없는 밴드는 표준 이름, 그것도 없으면 번호로 보여준다

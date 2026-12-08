@@ -1,16 +1,23 @@
 "use client";
 
 import {
+    ARCHIVE_STATUS_NAMES,
+    fileSizeText,
     IMAGE_FILE_ROLE_NAMES,
     imageFileDetailText,
 } from "@/features/image/imageText";
-import { useImageDetail } from "@/features/image/queries";
+import { useArchiveFiles, useImageDetail } from "@/features/image/queries";
 import { imageFileRoleSchema } from "@/features/image/schemas";
-import type { ImageFile } from "@/features/image/types";
+import type { ArchiveFile, ImageFile } from "@/features/image/types";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 
 export function ImageFileList({ imageId }: { imageId: number }) {
     const { data, isPending, error, refetch } = useImageDetail(imageId);
+    // 상태를 못 받아도 파일 목록은 보여준다(아카이브 칸만 빈칸)
+    const { data: archiveFiles } = useArchiveFiles(imageId);
+    const archives = new Map(
+        archiveFiles?.map((archive) => [archive.fileId, archive]),
+    );
 
     if (error) {
         return <ErrorMessage error={error} onRetry={() => refetch()} />;
@@ -38,7 +45,11 @@ export function ImageFileList({ imageId }: { imageId: number }) {
                         </h4>
                         <ul className="flex flex-col gap-1">
                             {files.map((file) => (
-                                <FileRow key={file.fileId} file={file} />
+                                <FileRow
+                                    key={file.fileId}
+                                    file={file}
+                                    archive={archives.get(file.fileId)}
+                                />
                             ))}
                         </ul>
                     </div>
@@ -48,13 +59,28 @@ export function ImageFileList({ imageId }: { imageId: number }) {
     );
 }
 
-function FileRow({ file }: { file: ImageFile }) {
-    const detail = imageFileDetailText(file);
+// 에셋 · 밴드 · 확장자 · 크기 · 상태. 값이 없는 칸은 빼고 보여준다
+function FileRow({
+    file,
+    archive,
+}: {
+    file: ImageFile;
+    archive: ArchiveFile | undefined;
+}) {
+    const detail = [
+        imageFileDetailText(file),
+        archive?.extension ?? "",
+        fileSizeText(archive?.sizeBytes ?? null),
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    const status = archive?.status ? ARCHIVE_STATUS_NAMES[archive.status] : "";
 
     return (
         <li className="flex flex-wrap gap-x-2">
             <FileLink file={file} />
             {detail && <span className="text-muted-foreground">{detail}</span>}
+            {status && <span>{status}</span>}
         </li>
     );
 }
