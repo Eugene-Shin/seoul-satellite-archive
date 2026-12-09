@@ -1,10 +1,12 @@
 package com.all4land.seoulsatellitearchive.archive;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> {
 
@@ -51,4 +53,23 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
                                com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.FAILED)
             """)
     int requeue(Long imageId);
+
+    @Transactional
+    @Modifying
+    @Query("""
+            update ArchiveFile a set a.heartbeatAt = :now
+            where a.fileId = :fileId
+              and a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.ARCHIVING
+            """)
+    void beat(Long fileId, Instant now);
+
+    // 서버가 받다가 죽은 파일. .part가 남아 있어 다음 워커가 이어받는다
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update ArchiveFile a
+            set a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.QUEUED
+            where a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.ARCHIVING
+              and (a.heartbeatAt is null or a.heartbeatAt < :staleBefore)
+            """)
+    int requeueStale(Instant staleBefore);
 }

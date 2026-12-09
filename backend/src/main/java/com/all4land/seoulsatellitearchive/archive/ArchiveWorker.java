@@ -19,4 +19,9 @@ public class ArchiveWorker {
             // 대기열이 빌 때까지 하나씩 처리한다
         }
     }
+
+    @Scheduled(fixedDelayString = "${app.archive.worker.heartbeat-interval:PT1M}")
+    public void heartbeat() {
+        archiveService.heartbeat();
+    }
 }

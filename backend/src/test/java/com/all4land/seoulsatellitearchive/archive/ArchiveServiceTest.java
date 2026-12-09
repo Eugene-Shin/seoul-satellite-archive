@@ -123,6 +123,27 @@ class ArchiveServiceTest {
                         """, String.class, imageId)).hasSize(5).containsOnly("QUEUED -");
     }
 
+    // 하트비트가 오래 멈춘 파일만 대기열로 되돌린다
+    @Test
+    void heartbeatRequeuesStaleArchiving() {
+        insertQueued("t/a.tif", null);
+        jdbc.update("""
+                UPDATE archive_file SET status = 'ARCHIVING', heartbeat_at = now() - interval '11 minutes'
+                WHERE file_id = ?
+                """, fileId);
+        jdbc.update("""
+                INSERT INTO archive_file (file_id, status, archive_path, heartbeat_at)
+                SELECT file_id, 'ARCHIVING', 't/b.tif', now() - interval '1 minute'
+                FROM image_file WHERE href = 'https://fx.test/s2/B01.tif'
+                """);
+
+        archiveService.heartbeat();
+
+        assertThat(row()).containsEntry("status", "QUEUED");
+        assertThat(jdbc.queryForObject("SELECT status FROM archive_file WHERE archive_path = 't/b.tif'", String.class))
+                .isEqualTo("ARCHIVING");
+    }
+
     // 이미 받은 파일이 출처와 같으면(304) 다시 받지 않는다
     @Test
     void skipsUnchangedFileOnRedownload() throws IOException {

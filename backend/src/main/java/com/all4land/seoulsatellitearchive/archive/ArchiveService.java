@@ -15,6 +15,7 @@ import com.all4land.seoulsatellitearchive.image.SatelliteImage;
 import com.all4land.seoulsatellitearchive.image.SatelliteImageRepository;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +45,9 @@ public class ArchiveService {
     private final Clock clock;
 
     private record Claim(Long fileId, String href, String archivePath, String etag) {}
+
+    // 이 서버가 지금 받는 파일. 하트비트 스레드가 읽는다
+    private volatile Long current;
 
     // 아직 행이 없는 파일만 넣는다. 이미 정한 경로는 다시 계산하지 않으므로 그 이름을 피해서 새 경로를 정한다.
     // 새로 넣은 개수를 돌려준다
@@ -101,13 +105,14 @@ public class ArchiveService {
         Claim claim = transactionTemplate.execute(status -> archiveFileRepository
                 .lockNextQueued()
                 .map(file -> {
-                    file.start();
+                    file.start(clock.instant());
                     return new Claim(file.getFileId(), file.getFile().getHref(), file.getArchivePath(), file.getEtag());
                 })
                 .orElse(null));
         if (claim == null) {
             return false;
         }
+        current = claim.fileId();
         Path root = properties.root();
         try {
             Downloaded downloaded = downloader.download(
@@ -122,8 +127,24 @@ public class ArchiveService {
         } catch (RuntimeException e) {
             log.warn("아카이빙 실패 fileId={} href={}", claim.fileId(), claim.href(), e);
             update(claim.fileId(), file -> file.fail(reason(e)));
+        } finally {
+            current = null;
         }
         return true;
+    }
+
+    // 받는 중인 파일의 하트비트를 갱신하고, 다른 서버가 받다가 죽은 파일을 대기열로 되돌린다
+    public void heartbeat() {
+        Instant now = clock.instant();
+        Long fileId = current;
+        if (fileId != null) {
+            archiveFileRepository.beat(fileId, now);
+        }
+        Integer requeued = transactionTemplate.execute(
+                status -> archiveFileRepository.requeueStale(now.minus(properties.staleAfter())));
+        if (requeued != null && requeued > 0) {
+            log.warn("멈춘 아카이빙 {}건을 대기열로 되돌림", requeued);
+        }
     }
 
     private Scene scene(SatelliteImage image) {

@@ -50,6 +50,8 @@ public class ArchiveFile {
 
     private Instant archivedAt;
 
+    private Instant heartbeatAt;
+
     @Column(insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -60,8 +62,9 @@ public class ArchiveFile {
         this.status = ArchiveFileStatus.QUEUED;
     }
 
-    public void start() {
+    public void start(Instant now) {
         this.status = ArchiveFileStatus.ARCHIVING;
+        this.heartbeatAt = now;
     }
 
     // 다음 이어받기의 If-Range
