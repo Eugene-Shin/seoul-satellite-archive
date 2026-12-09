@@ -8,6 +8,11 @@ spring:
       connection-init-sql: SET TIME ZONE 'Asia/Seoul'
   flyway:
     locations: classpath:db/migration,classpath:db/seed
+  task:
+    scheduling:
+      pool:
+        # 기본 1개면 긴 다운로드·수집이 다른 스케줄 작업을 막는다. @Scheduled 작업 수보다 넉넉하게
+        size: 4
   jpa:
     hibernate:
       ddl-auto: validate
