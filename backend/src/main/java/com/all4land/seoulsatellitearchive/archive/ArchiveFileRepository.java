@@ -1,9 +1,11 @@
 package com.all4land.seoulsatellitearchive.archive;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,10 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
     Optional<ArchiveFile> lockNextQueued();
+
+    // 결과를 저장하는 동안 행이 지워지지 않게 잠근다
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ArchiveFile> findLockedByFileId(Long fileId);
 
     @Query("select a from ArchiveFile a where a.file.image.id = :imageId")
     List<ArchiveFile> findByImage(Long imageId);
@@ -72,4 +78,26 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
               and (a.heartbeatAt is null or a.heartbeatAt < :staleBefore)
             """)
     int requeueStale(Instant staleBefore);
+
+    // inUse: 같은 경로를 다시 쓰는 행이 있다(지운 장면을 다시 수집)
+    @Query(value = """
+            SELECT t.trash_id AS trashId, t.archive_path AS archivePath,
+                   EXISTS (SELECT 1 FROM archive_file a WHERE a.archive_path = t.archive_path) AS inUse
+            FROM archive_trash t
+            ORDER BY t.trash_id
+            """, nativeQuery = true)
+    List<Trash> findTrash();
+
+    interface Trash {
+        Long getTrashId();
+
+        String getArchivePath();
+
+        boolean getInUse();
+    }
+
+    @Transactional
+    @Modifying
+    @Query(value = "DELETE FROM archive_trash WHERE trash_id = :trashId", nativeQuery = true)
+    void deleteTrash(Long trashId);
 }

@@ -1,6 +1,7 @@
 package com.all4land.seoulsatellitearchive.archive;
 
 import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Downloaded;
+import com.all4land.seoulsatellitearchive.archive.ArchiveFileRepository.Trash;
 import com.all4land.seoulsatellitearchive.archive.ArchivePaths.Scene;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.collection.ImageCollection;
@@ -13,6 +14,8 @@ import com.all4land.seoulsatellitearchive.image.ImageSar;
 import com.all4land.seoulsatellitearchive.image.ImageSarRepository;
 import com.all4land.seoulsatellitearchive.image.SatelliteImage;
 import com.all4land.seoulsatellitearchive.image.SatelliteImageRepository;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -121,12 +125,18 @@ public class ArchiveService {
                     claim.etag(),
                     etag -> update(claim.fileId(), file -> file.recordEtag(etag)));
             String archivePath = root.relativize(downloaded.path()).toString().replace('\\', '/');
-            update(
+            boolean rowExists = update(
                     claim.fileId(),
                     file -> file.archive(archivePath, downloaded.extension(), downloaded.sizeBytes(), clock.instant()));
+            if (!rowExists) {
+                deleteFiles(root, archivePath);
+            }
         } catch (RuntimeException e) {
             log.warn("아카이빙 실패 fileId={} href={}", claim.fileId(), claim.href(), e);
-            update(claim.fileId(), file -> file.fail(reason(e)));
+            boolean rowExists = update(claim.fileId(), file -> file.fail(reason(e)));
+            if (!rowExists) {
+                deleteFiles(root, claim.archivePath());
+            }
         } finally {
             current = null;
         }
@@ -144,6 +154,41 @@ public class ArchiveService {
                 status -> archiveFileRepository.requeueStale(now.minus(properties.staleAfter())));
         if (requeued != null && requeued > 0) {
             log.warn("멈춘 아카이빙 {}건을 대기열로 되돌림", requeued);
+        }
+    }
+
+    // 지운 archive_file 행의 디스크 파일을 지운다(DB 트리거가 archive_trash에 경로를 남긴다).
+    // 같은 경로를 다시 쓰는 행이 있으면 파일은 그 행의 것이라 두고 휴지통 행만 지운다. 못 지우면 다음에 다시 한다
+    public void cleanup() {
+        for (Trash trash : archiveFileRepository.findTrash()) {
+            if (trash.getInUse() || deleteFiles(properties.root(), trash.getArchivePath())) {
+                archiveFileRepository.deleteTrash(trash.getTrashId());
+            }
+        }
+    }
+
+    // 파일과 받다 만 .part를 지우고, 비게 된 상위 폴더를 루트 바로 아래까지 지운다. 못 지우면 false
+    private static boolean deleteFiles(Path root, String archivePath) {
+        Path file = root.resolve(archivePath);
+        try {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".part"));
+            for (Path dir = file.getParent(); !dir.equals(root) && isEmpty(dir); dir = dir.getParent()) {
+                Files.delete(dir);
+            }
+            return true;
+        } catch (IOException e) {
+            log.warn("아카이브 파일 삭제 실패 path={}", archivePath, e);
+            return false;
+        }
+    }
+
+    private static boolean isEmpty(Path dir) throws IOException {
+        if (!Files.isDirectory(dir)) {
+            return false;
+        }
+        try (Stream<Path> entries = Files.list(dir)) {
+            return entries.findAny().isEmpty();
         }
     }
 
@@ -166,10 +211,15 @@ public class ArchiveService {
                 JsonMapper.shared().valueToTree(image.getRawMetadata()));
     }
 
-    // 받는 도중에 행이 지워졌으면(영상 삭제) 아무것도 하지 않는다
-    private void update(Long fileId, Consumer<ArchiveFile> change) {
-        transactionTemplate.executeWithoutResult(
-                status -> archiveFileRepository.findById(fileId).ifPresent(change));
+    // 받는 도중에 행이 지워졌으면(영상 삭제) 아무것도 하지 않고 false
+    private boolean update(Long fileId, Consumer<ArchiveFile> change) {
+        return Boolean.TRUE.equals(transactionTemplate.execute(status -> archiveFileRepository
+                .findLockedByFileId(fileId)
+                .map(file -> {
+                    change.accept(file);
+                    return true;
+                })
+                .orElse(false)));
     }
 
     private static String reason(RuntimeException e) {

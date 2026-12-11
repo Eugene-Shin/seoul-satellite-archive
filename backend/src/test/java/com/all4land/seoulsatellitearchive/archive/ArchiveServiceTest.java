@@ -144,6 +144,38 @@ class ArchiveServiceTest {
                 .isEqualTo("ARCHIVING");
     }
 
+    // 영상을 지우면 함께 지워진 행의 파일과 빈 폴더를 지운다
+    @Test
+    void cleanupDeletesFilesOfDeletedImage() throws IOException {
+        insertQueued("t/a.tif", null);
+        archiveService.processNext();
+        entityManager.flush();
+        writePart("t/a.tif", BODY);
+
+        jdbc.update("DELETE FROM satellite_image WHERE source_id = 'fx-s2-low'");
+        assertThat(properties.root().resolve("t/a.tif")).exists();
+        archiveService.cleanup();
+
+        assertThat(properties.root().resolve("t")).doesNotExist();
+        assertThat(trashCount()).isZero();
+    }
+
+    // 지운 장면을 다시 수집해 같은 경로를 쓰고 있으면 파일을 남긴다
+    @Test
+    void cleanupKeepsFileWhenPathIsReused() throws IOException {
+        insertQueued("t/a.tif", null);
+        jdbc.update("DELETE FROM archive_file WHERE file_id = ?", fileId);
+        insertQueued("t/a.tif", null);
+        archiveService.processNext();
+        entityManager.flush();
+        assertThat(trashCount()).isEqualTo(1);
+
+        archiveService.cleanup();
+
+        assertThat(properties.root().resolve("t/a.tif")).exists();
+        assertThat(trashCount()).isZero();
+    }
+
     // 이미 받은 파일이 출처와 같으면(304) 다시 받지 않는다
     @Test
     void skipsUnchangedFileOnRedownload() throws IOException {
@@ -314,6 +346,10 @@ class ArchiveServiceTest {
     private Map<String, Object> row() {
         entityManager.flush();
         return jdbc.queryForMap("SELECT * FROM archive_file WHERE file_id = ?", fileId);
+    }
+
+    private long trashCount() {
+        return jdbc.queryForObject("SELECT count(*) FROM archive_trash", Long.class);
     }
 
     private void writePart(String archivePath, byte[] bytes) throws IOException {

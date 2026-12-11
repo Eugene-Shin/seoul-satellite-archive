@@ -24,4 +24,9 @@ public class ArchiveWorker {
     public void heartbeat() {
         archiveService.heartbeat();
     }
+
+    @Scheduled(fixedDelayString = "${app.archive.worker.cleanup-interval:PT1M}")
+    public void cleanup() {
+        archiveService.cleanup();
+    }
 }
