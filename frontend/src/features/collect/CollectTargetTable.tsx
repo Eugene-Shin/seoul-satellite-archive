@@ -140,7 +140,7 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
     return (
         <tr className="border-b">
             <td className={CELL}>
-                <span className="block max-w-60 truncate" title={title}>
+                <span className="block max-w-56 truncate" title={title}>
                     {title}
                 </span>
             </td>
