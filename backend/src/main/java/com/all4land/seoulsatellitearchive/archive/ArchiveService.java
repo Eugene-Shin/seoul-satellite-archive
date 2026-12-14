@@ -129,9 +129,11 @@ public class ArchiveService {
                     claim.etag(),
                     etag -> update(claim.fileId(), file -> file.recordEtag(etag)));
             String archivePath = root.relativize(downloaded.path()).toString().replace('\\', '/');
+            List<ArchiveEntry> entries = entries(downloaded);
             boolean rowExists = update(
                     claim.fileId(),
-                    file -> file.archive(archivePath, downloaded.extension(), downloaded.sizeBytes(), clock.instant()));
+                    file -> file.archive(
+                            archivePath, downloaded.extension(), downloaded.sizeBytes(), entries, clock.instant()));
             if (!rowExists) {
                 deleteFiles(root, archivePath);
             }
@@ -145,6 +147,19 @@ public class ArchiveService {
             current = null;
         }
         return true;
+    }
+
+    // zip이면 목차. 못 읽으면 크기가 출처와 같으니 출처 파일이 깨진 것이라 다시 받지 않고 목록만 비운다
+    private static List<ArchiveEntry> entries(Downloaded downloaded) {
+        if (!"zip".equalsIgnoreCase(downloaded.extension())) {
+            return null;
+        }
+        try {
+            return ArchiveEntry.readZip(downloaded.path());
+        } catch (IOException e) {
+            log.warn("zip 목차를 읽지 못함 path={}", downloaded.path(), e);
+            return null;
+        }
     }
 
     // 받는 중인 파일의 하트비트를 갱신하고, 다른 서버가 받다가 죽은 파일을 대기열로 되돌린다

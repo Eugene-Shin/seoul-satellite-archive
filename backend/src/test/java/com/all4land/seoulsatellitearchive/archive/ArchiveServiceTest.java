@@ -8,6 +8,7 @@ import com.all4land.seoulsatellitearchive.global.config.TestcontainersConfigurat
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.persistence.EntityManager;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -18,6 +19,8 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +60,7 @@ class ArchiveServiceTest {
     private int status;
     private String contentType;
     private boolean truncate;
+    private byte[] source;
     private String receivedRange;
     private long fileId;
 
@@ -65,6 +69,7 @@ class ArchiveServiceTest {
         status = 200;
         contentType = null;
         truncate = false;
+        source = BODY;
         receivedRange = null;
         deleteRoot();
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -174,6 +179,39 @@ class ArchiveServiceTest {
 
         assertThat(properties.root().resolve("t/a.tif")).exists();
         assertThat(trashCount()).isZero();
+    }
+
+    // zip은 목차를 기록한다. 폴더 항목은 빼고 크기는 압축을 푼 크기
+    @Test
+    void recordsZipEntries() throws IOException {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("SAFE/"));
+            out.putNextEntry(new ZipEntry("SAFE/manifest.safe"));
+            out.write(BODY);
+            out.putNextEntry(new ZipEntry("SAFE/measurement/iw1-vv.tiff"));
+            out.write(new byte[1000]);
+        }
+        source = zip.toByteArray();
+        insertQueued("t/original.zip", null);
+
+        archiveService.processNext();
+
+        assertThat(row()).containsEntry("status", "ARCHIVED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT entries::text FROM archive_file WHERE file_id = ?", String.class, fileId))
+                .isEqualTo("[{\"path\": \"SAFE/manifest.safe\", \"size\": 16},"
+                        + " {\"path\": \"SAFE/measurement/iw1-vv.tiff\", \"size\": 1000}]");
+    }
+
+    // 목차를 못 읽는 zip은 출처 파일이 깨진 것이라 받은 대로 두고 목록만 비운다
+    @Test
+    void keepsUnreadableZipWithoutEntries() {
+        insertQueued("t/original.zip", null);
+
+        archiveService.processNext();
+
+        assertThat(row()).containsEntry("status", "ARCHIVED").containsEntry("entries", null);
     }
 
     // 이미 받은 파일이 출처와 같으면(304) 다시 받지 않는다
@@ -317,7 +355,7 @@ class ArchiveServiceTest {
             if (contentType != null) {
                 exchange.getResponseHeaders().set("Content-Type", contentType);
             }
-            byte[] body = BODY;
+            byte[] body = source;
             int code = 200;
             if (receivedRange != null && ETAG.equals(ifRange)) {
                 int from = Integer.parseInt(receivedRange.substring("bytes=".length(), receivedRange.indexOf('-')));

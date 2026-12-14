@@ -72,12 +72,14 @@ public class ArchiveFile {
         this.etag = etag;
     }
 
-    // 확장자가 없으면(빈 문자열) 다른 칸처럼 NULL로 둔다
-    public void archive(String archivePath, String extension, long sizeBytes, Instant archivedAt) {
+    // 확장자가 없으면(빈 문자열) 다른 칸처럼 NULL로 둔다. entries는 묶음 파일만(아니면 null)
+    public void archive(
+            String archivePath, String extension, long sizeBytes, List<ArchiveEntry> entries, Instant archivedAt) {
         this.status = ArchiveFileStatus.ARCHIVED;
         this.archivePath = archivePath;
         this.extension = extension.isEmpty() ? null : extension;
         this.sizeBytes = sizeBytes;
+        this.entries = entries;
         this.archivedAt = archivedAt;
         this.failureReason = null;
     }
