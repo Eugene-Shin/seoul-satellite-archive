@@ -1,6 +1,7 @@
 package com.all4land.seoulsatellitearchive.archive;
 
 import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Downloaded;
+import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Source;
 import com.all4land.seoulsatellitearchive.archive.ArchiveFileRepository.Trash;
 import com.all4land.seoulsatellitearchive.archive.ArchivePaths.Scene;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
@@ -14,6 +15,8 @@ import com.all4land.seoulsatellitearchive.image.ImageSar;
 import com.all4land.seoulsatellitearchive.image.ImageSarRepository;
 import com.all4land.seoulsatellitearchive.image.SatelliteImage;
 import com.all4land.seoulsatellitearchive.image.SatelliteImageRepository;
+import com.all4land.seoulsatellitearchive.provider.DownloadAuth;
+import com.all4land.seoulsatellitearchive.provider.Provider;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,11 +47,12 @@ public class ArchiveService {
     private final ImageFileRepository imageFileRepository;
     private final ImageSarRepository imageSarRepository;
     private final ArchiveDownloader downloader;
+    private final ArchiveCredentials credentials;
     private final ArchiveProperties properties;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
-    private record Claim(Long fileId, String href, String archivePath, String etag) {}
+    private record Claim(Long fileId, Source source, String archivePath, String etag) {}
 
     // 이 서버가 지금 받는 파일. 하트비트 스레드가 읽는다
     private volatile Long current;
@@ -110,7 +114,7 @@ public class ArchiveService {
                 .lockNextQueued()
                 .map(file -> {
                     file.start(clock.instant());
-                    return new Claim(file.getFileId(), file.getFile().getHref(), file.getArchivePath(), file.getEtag());
+                    return new Claim(file.getFileId(), source(file.getFile()), file.getArchivePath(), file.getEtag());
                 })
                 .orElse(null));
         if (claim == null) {
@@ -120,7 +124,7 @@ public class ArchiveService {
         Path root = properties.root();
         try {
             Downloaded downloaded = downloader.download(
-                    claim.href(),
+                    claim.source(),
                     root.resolve(claim.archivePath()),
                     claim.etag(),
                     etag -> update(claim.fileId(), file -> file.recordEtag(etag)));
@@ -132,7 +136,7 @@ public class ArchiveService {
                 deleteFiles(root, archivePath);
             }
         } catch (RuntimeException e) {
-            log.warn("아카이빙 실패 fileId={} href={}", claim.fileId(), claim.href(), e);
+            log.warn("아카이빙 실패 fileId={} href={}", claim.fileId(), claim.source().href(), e);
             boolean rowExists = update(claim.fileId(), file -> file.fail(reason(e)));
             if (!rowExists) {
                 deleteFiles(root, claim.archivePath());
@@ -190,6 +194,14 @@ public class ArchiveService {
         try (Stream<Path> entries = Files.list(dir)) {
             return entries.findAny().isEmpty();
         }
+    }
+
+    // 받는 동안은 트랜잭션 밖이라 제공 기관 값을 미리 꺼내 둔다
+    private Source source(ImageFile file) {
+        Provider provider = file.getImage().getCollection().getProvider();
+        String code = provider.getCode();
+        DownloadAuth auth = provider.getDownloadAuth();
+        return new Source(file.getHref(), file.getMediaType(), uri -> credentials.token(code, auth, uri));
     }
 
     private Scene scene(SatelliteImage image) {

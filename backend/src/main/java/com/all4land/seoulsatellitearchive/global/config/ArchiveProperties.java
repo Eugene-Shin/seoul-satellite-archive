@@ -1,11 +1,17 @@
 package com.all4land.seoulsatellitearchive.global.config;
 
+import com.all4land.seoulsatellitearchive.provider.DownloadAuth;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 // staleAfter: 하트비트가 이보다 오래 멈춘 ARCHIVING은 받던 서버가 죽은 것으로 본다. 하트비트 주기보다 넉넉히 길게
+// tokenHosts: 인증 방식마다 토큰을 보내도 되는 호스트(하위 도메인 포함). 없으면 토큰을 보내지 않는다
 @ConfigurationProperties(prefix = "app.archive")
 public record ArchiveProperties(
-        Path root, @DefaultValue("PT10M") Duration staleAfter) {}
+        Path root,
+        @DefaultValue("PT10M") Duration staleAfter,
+        @DefaultValue Map<DownloadAuth, List<String>> tokenHosts) {}
