@@ -10,6 +10,7 @@ export const collectTargetSchema = z.object({
     nextRunAt: z.iso.datetime().nullable(),
     lookbackDays: z.number(),
     enabled: z.boolean(),
+    autoArchive: z.boolean(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
 });

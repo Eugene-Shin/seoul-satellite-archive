@@ -42,6 +42,10 @@ import { Input } from "@/shared/components/ui/input";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 
+export const ENABLED_HINT = "일정마다 출처에서 새 영상 정보를 가져옵니다.";
+export const AUTO_ARCHIVE_HINT =
+    "수집(정기 수집, 지금 실행)으로 새로 들어오거나 바뀐 영상의 파일을 서버에 내려받습니다. 이미 수집한 영상은 받지 않습니다.";
+
 // 등록할 때는 "new", 수정할 때는 대상, 닫혀 있으면 null
 export type CollectTargetEditing = CollectTarget | "new" | null;
 
@@ -236,13 +240,32 @@ function CollectTargetForm({
                         disabled={!form.enabled}
                         onChange={(schedule) => change({ schedule })}
                     />
-                    <label className="flex items-center gap-2 self-start pt-8 text-sm font-medium">
-                        <Switch
-                            checked={form.enabled}
-                            onCheckedChange={(enabled) => change({ enabled })}
-                        />
-                        정기 수집
-                    </label>
+                    <div className="flex flex-col gap-3 self-start pt-8 text-sm font-medium">
+                        <label
+                            className="flex items-center gap-2"
+                            title={ENABLED_HINT}
+                        >
+                            <Switch
+                                checked={form.enabled}
+                                onCheckedChange={(enabled) =>
+                                    change({ enabled })
+                                }
+                            />
+                            메타데이터 정기 수집
+                        </label>
+                        <label
+                            className="flex items-center gap-2"
+                            title={AUTO_ARCHIVE_HINT}
+                        >
+                            <Switch
+                                checked={form.autoArchive}
+                                onCheckedChange={(autoArchive) =>
+                                    change({ autoArchive })
+                                }
+                            />
+                            파일 아카이빙
+                        </label>
+                    </div>
                 </div>
                 <Field
                     field="aoi"

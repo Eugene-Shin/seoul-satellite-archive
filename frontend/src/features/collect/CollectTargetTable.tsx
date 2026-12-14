@@ -5,8 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import {
+    AUTO_ARCHIVE_HINT,
     type CollectTargetEditing,
     CollectTargetFormDialog,
+    ENABLED_HINT,
 } from "@/features/collect/CollectTargetFormDialog";
 import { DeleteCollectTargetDialog } from "@/features/collect/DeleteCollectTargetDialog";
 import {
@@ -15,7 +17,10 @@ import {
     useToggleCollectTarget,
 } from "@/features/collect/queries";
 import { describeCron } from "@/features/collect/schedule";
-import type { CollectTarget } from "@/features/collect/types";
+import type {
+    CollectTarget,
+    CollectTargetRequest,
+} from "@/features/collect/types";
 import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
 import { Button } from "@/shared/components/ui/button";
@@ -52,7 +57,15 @@ export function CollectTargetTable() {
                             <th className={HEADER_CELL}>일정</th>
                             <th className={HEADER_CELL}>다음 실행</th>
                             <th className={HEADER_CELL}>재조회 기간</th>
-                            <th className={HEADER_CELL}>정기 수집</th>
+                            <th className={HEADER_CELL} title={ENABLED_HINT}>
+                                메타데이터 정기 수집
+                            </th>
+                            <th
+                                className={HEADER_CELL}
+                                title={AUTO_ARCHIVE_HINT}
+                            >
+                                파일 아카이빙
+                            </th>
                             <th
                                 className={`${MANAGE_CELL} bg-muted font-medium`}
                             >
@@ -118,8 +131,8 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
         });
     }
 
-    function changeEnabled(enabled: boolean) {
-        toggle.mutate(enabled, {
+    function change(changes: Partial<CollectTargetRequest>) {
+        toggle.mutate(changes, {
             onError: toastError,
         });
     }
@@ -138,10 +151,18 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
             <td className={CELL}>{target.lookbackDays}일</td>
             <td className={CELL}>
                 <Switch
-                    aria-label={`${title} 정기 수집`}
+                    aria-label={`${title} 메타데이터 정기 수집`}
                     checked={target.enabled}
                     disabled={toggle.isPending}
-                    onCheckedChange={changeEnabled}
+                    onCheckedChange={(enabled) => change({ enabled })}
+                />
+            </td>
+            <td className={CELL}>
+                <Switch
+                    aria-label={`${title} 파일 아카이빙`}
+                    checked={target.autoArchive}
+                    disabled={toggle.isPending}
+                    onCheckedChange={(autoArchive) => change({ autoArchive })}
                 />
             </td>
             <td className={`${MANAGE_CELL} bg-background`}>

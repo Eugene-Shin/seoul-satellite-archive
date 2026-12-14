@@ -23,7 +23,11 @@ import {
     toRequest,
 } from "@/features/collect/collectTargetFormValues";
 import { isActive } from "@/features/collect/runText";
-import type { CollectRunPage, CollectTarget } from "@/features/collect/types";
+import type {
+    CollectRunPage,
+    CollectTarget,
+    CollectTargetRequest,
+} from "@/features/collect/types";
 
 const TARGETS_KEY = ["collect", "targets"];
 
@@ -67,10 +71,10 @@ export function useToggleCollectTarget(target: CollectTarget) {
     const invalidateTargets = useInvalidateTargets();
 
     return useMutation({
-        mutationFn: (enabled: boolean) =>
+        mutationFn: (changes: Partial<CollectTargetRequest>) =>
             updateCollectTarget(
                 target.targetId,
-                requestFromTarget(target, { enabled }),
+                requestFromTarget(target, changes),
             ),
         onSuccess: invalidateTargets,
     });

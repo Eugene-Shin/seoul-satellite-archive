@@ -85,16 +85,18 @@ class CollectTargetControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.aoi.coordinates[0][0][0][0]").value(126.9))
                 .andExpect(jsonPath("$.data.lookbackDays").value(3))
+                .andExpect(jsonPath("$.data.autoArchive").value(false))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
         long targetId = ((Number) JsonPath.read(created, "$.data.targetId")).longValue();
 
-        mockMvc.perform(json(put(BASE + "/" + targetId), body(c1CollectionId, "0 0 5 * * MON", 10, false)))
+        mockMvc.perform(json(put(BASE + "/" + targetId), body(c1CollectionId, "0 0 5 * * MON", 10, false, true)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.scheduleCron").value("0 0 5 * * MON"))
                 .andExpect(jsonPath("$.data.lookbackDays").value(10))
                 .andExpect(jsonPath("$.data.enabled").value(false))
+                .andExpect(jsonPath("$.data.autoArchive").value(true))
                 .andExpect(jsonPath("$.data.nextRunAt").doesNotExist());
 
         mockMvc.perform(delete(BASE + "/" + targetId)).andExpect(status().isOk());
@@ -171,9 +173,13 @@ class CollectTargetControllerTest {
     }
 
     private static String body(long collectionId, String cron, int lookbackDays, boolean enabled) {
+        return body(collectionId, cron, lookbackDays, enabled, false);
+    }
+
+    private static String body(long collectionId, String cron, int lookbackDays, boolean enabled, boolean autoArchive) {
         return """
-                {"collectionId": %d, "aoi": %s, "scheduleCron": "%s", "lookbackDays": %d, "enabled": %s}
-                """.formatted(collectionId, AOI, cron, lookbackDays, enabled);
+                {"collectionId": %d, "aoi": %s, "scheduleCron": "%s", "lookbackDays": %d, "enabled": %s, "autoArchive": %s}
+                """.formatted(collectionId, AOI, cron, lookbackDays, enabled, autoArchive);
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {

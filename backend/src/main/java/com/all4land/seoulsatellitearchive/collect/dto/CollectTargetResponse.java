@@ -20,6 +20,7 @@ public record CollectTargetResponse(
 
         long lookbackDays,
         boolean enabled,
+        boolean autoArchive,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -32,6 +33,7 @@ public record CollectTargetResponse(
                 target.isEnabled() ? target.nextRunAt(lastScheduledCreatedAt) : null,
                 target.getLookback().toDays(),
                 target.isEnabled(),
+                target.isAutoArchive(),
                 target.getCreatedAt(),
                 target.getUpdatedAt());
     }

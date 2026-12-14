@@ -25,4 +25,7 @@ public record CollectTargetRequest(
         Integer lookbackDays,
 
         @NotNull @Schema(description = "끄면 정기 수집을 하지 않는다. 단건 실행은 할 수 있다", example = "true")
-        Boolean enabled) {}
+        Boolean enabled,
+
+        @NotNull @Schema(description = "켜면 수집(정기·단건)으로 새로 들어오거나 바뀐 영상의 파일을 서버에 내려받는다", example = "false")
+        Boolean autoArchive) {}
