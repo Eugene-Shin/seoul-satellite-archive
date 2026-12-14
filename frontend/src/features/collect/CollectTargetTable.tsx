@@ -131,7 +131,12 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
         });
     }
 
+    // 나머지 칸은 화면의 대상 값으로 채워 보내므로, 요청 중에 누른 것은 덮어쓰지 않게 무시한다.
+    // 스위치를 disabled로 막으면 누르지 않은 스위치까지 흐려져 깜빡인다
     function change(changes: Partial<CollectTargetRequest>) {
+        if (toggle.isPending) {
+            return;
+        }
         toggle.mutate(changes, {
             onError: toastError,
         });
@@ -153,7 +158,6 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
                 <Switch
                     aria-label={`${title} 메타데이터 정기 수집`}
                     checked={target.enabled}
-                    disabled={toggle.isPending}
                     onCheckedChange={(enabled) => change({ enabled })}
                 />
             </td>
@@ -161,7 +165,6 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
                 <Switch
                     aria-label={`${title} 파일 아카이빙`}
                     checked={target.autoArchive}
-                    disabled={toggle.isPending}
                     onCheckedChange={(autoArchive) => change({ autoArchive })}
                 />
             </td>
