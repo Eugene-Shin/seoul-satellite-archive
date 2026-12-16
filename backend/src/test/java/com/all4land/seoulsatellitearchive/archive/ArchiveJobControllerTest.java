@@ -1,0 +1,112 @@
+package com.all4land.seoulsatellitearchive.archive;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.all4land.seoulsatellitearchive.global.config.TestcontainersConfiguration;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+// fixture 중 keyword=fx-s2는 영상 3개이고, 그중 fx-s2-low만 파일이 5개 있다. 테스트 상한은 3개
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(TestcontainersConfiguration.class)
+@Transactional
+@Sql("/fixtures/search-images.sql")
+class ArchiveJobControllerTest {
+
+    private static final String BASE = "/api/archive-jobs";
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    // 새 파일과 실패한 파일은 대기열에, 받은 파일은 그대로 두고 모두 잇는다
+    @Test
+    void createsJobFromSearchConditions() throws Exception {
+        jdbc.update("""
+                INSERT INTO archive_file (file_id, status, archive_path, size_bytes, archived_at)
+                SELECT file_id, 'ARCHIVED', 't/a.tif', 1, now() FROM image_file WHERE href = 'https://fx.test/s2/B04.tif'
+                """);
+        jdbc.update("""
+                INSERT INTO archive_file (file_id, status, archive_path, failure_reason)
+                SELECT file_id, 'FAILED', 't/b.tif', '출처가 500으로 응답했습니다.'
+                FROM image_file WHERE href = 'https://fx.test/s2/B01.tif'
+                """);
+
+        String created = mockMvc.perform(post(BASE).param("keyword", "fx-s2").param("size", "5"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.filter.keyword").value("fx-s2"))
+                .andExpect(jsonPath("$.data.filter.size").doesNotExist())
+                .andExpect(jsonPath("$.data.filter.cloudMax").doesNotExist())
+                .andExpect(jsonPath("$.data.images").value(1))
+                .andExpect(jsonPath("$.data.queued").value(4))
+                .andExpect(jsonPath("$.data.archiving").value(0))
+                .andExpect(jsonPath("$.data.archived").value(1))
+                .andExpect(jsonPath("$.data.failed").value(0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long jobId = ((Number) JsonPath.read(created, "$.data.jobId")).longValue();
+
+        assertThat(jdbc.queryForObject("""
+                        SELECT status || ' ' || coalesce(failure_reason, '-') FROM archive_file a
+                        JOIN image_file f ON f.file_id = a.file_id WHERE f.href = 'https://fx.test/s2/B01.tif'
+                        """, String.class)).isEqualTo("QUEUED -");
+        mockMvc.perform(get(BASE + "/" + jobId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.queued").value(4))
+                .andExpect(jsonPath("$.data.archived").value(1));
+    }
+
+    @Test
+    void listsRecentJobsFirstWithCursor() throws Exception {
+        long first = createJob("fx-s2-low");
+        long second = createJob("fx-hls");
+
+        mockMvc.perform(get(BASE).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].jobId").value(second))
+                .andExpect(jsonPath("$.data.nextCursor").value(String.valueOf(second)));
+        mockMvc.perform(get(BASE).param("size", "1").param("cursor", String.valueOf(second)))
+                .andExpect(jsonPath("$.data.content[0].jobId").value(first))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void rejectsInvalidRequests() throws Exception {
+        mockMvc.perform(post(BASE).param("keyword", "fx"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorDetail[0]").value(containsString("5개")));
+        mockMvc.perform(post(BASE).param("keyword", "no-such-image"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorDetail[0]").value("조건에 맞는 영상이 없습니다."));
+        mockMvc.perform(get(BASE).param("cursor", "abc")).andExpect(status().isBadRequest());
+        mockMvc.perform(get(BASE + "/-1")).andExpect(status().isNotFound());
+    }
+
+    private long createJob(String keyword) throws Exception {
+        String body = mockMvc.perform(post(BASE).param("keyword", keyword))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return ((Number) JsonPath.read(body, "$.data.jobId")).longValue();
+    }
+}

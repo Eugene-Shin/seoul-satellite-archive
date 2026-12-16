@@ -60,6 +60,16 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
             """)
     int requeue(Long imageId);
 
+    // 검색 조건 요청: 실패한 파일만 다시 받게 한다. 받은 파일은 그대로 둔다
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update ArchiveFile a
+            set a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.QUEUED, a.failureReason = null
+            where a.fileId in (select f.id from ImageFile f where f.image.id in :imageIds)
+              and a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.FAILED
+            """)
+    int requeueFailed(List<Long> imageIds);
+
     @Transactional
     @Modifying
     @Query("""

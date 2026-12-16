@@ -1,7 +1,11 @@
 package com.all4land.seoulsatellitearchive.archive.swagger;
 
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.ArchiveJobResponse;
+import com.all4land.seoulsatellitearchive.global.paging.SliceRequest;
+import com.all4land.seoulsatellitearchive.global.paging.SliceResponse;
 import com.all4land.seoulsatellitearchive.global.response.ApiResponse;
+import com.all4land.seoulsatellitearchive.image.dto.ImageSearchRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -16,4 +20,32 @@ public interface ArchiveApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 영상")
     })
     ApiResponse<List<ArchiveFileResponse>> getFiles(Long imageId);
+
+    @Operation(
+            summary = "검색 조건으로 아카이빙 요청",
+            description = "영상 검색과 같은 조건을 받는다(cursor·size·sorts는 쓰지 않는다). 맞는 영상의 파일을 모두 작업에 잇는다. "
+                    + "요청하지 않았던 파일과 실패한 파일은 대기열에 넣고, 받은 파일은 다시 받지 않는다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "생성 (COMMON_201_001)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "400",
+                description = "맞는 영상이 없거나, 한 번에 요청할 수 있는 수(app.archive.job-max-images)를 넘음")
+    })
+    ApiResponse<ArchiveJobResponse> createJob(ImageSearchRequest request);
+
+    @Operation(
+            summary = "아카이빙 작업 목록",
+            description = "최근 작업이 위로 온다. 첫 요청은 cursor 없이 보내고, 응답의 nextCursor로 이어 받는다. nextCursor가 null이면 끝이다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 cursor")
+    })
+    ApiResponse<SliceResponse<ArchiveJobResponse>> getJobs(SliceRequest request);
+
+    @Operation(summary = "아카이빙 작업 진행률", description = "연결된 파일의 상태별 개수. queued와 archiving이 0이면 끝난 작업이다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 작업")
+    })
+    ApiResponse<ArchiveJobResponse> getJob(Long jobId);
 }

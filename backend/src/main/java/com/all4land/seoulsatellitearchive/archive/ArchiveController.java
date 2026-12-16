@@ -1,13 +1,20 @@
 package com.all4land.seoulsatellitearchive.archive;
 
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.ArchiveJobResponse;
 import com.all4land.seoulsatellitearchive.archive.swagger.ArchiveApi;
+import com.all4land.seoulsatellitearchive.global.paging.SliceRequest;
+import com.all4land.seoulsatellitearchive.global.paging.SliceResponse;
 import com.all4land.seoulsatellitearchive.global.response.ApiResponse;
 import com.all4land.seoulsatellitearchive.global.response.CommonSuccessCode;
+import com.all4land.seoulsatellitearchive.image.dto.ImageSearchRequest;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -17,10 +24,29 @@ import org.springframework.web.bind.annotation.RestController;
 public class ArchiveController implements ArchiveApi {
 
     private final ArchiveService archiveService;
+    private final ArchiveJobService archiveJobService;
 
     @Override
     @GetMapping("/images/{imageId}/archive-files")
     public ApiResponse<List<ArchiveFileResponse>> getFiles(@PathVariable Long imageId) {
         return ApiResponse.success(CommonSuccessCode.OK, archiveService.files(imageId));
+    }
+
+    @Override
+    @PostMapping("/archive-jobs")
+    public ApiResponse<ArchiveJobResponse> createJob(@Valid @ParameterObject ImageSearchRequest request) {
+        return ApiResponse.success(CommonSuccessCode.CREATED, archiveJobService.create(request));
+    }
+
+    @Override
+    @GetMapping("/archive-jobs")
+    public ApiResponse<SliceResponse<ArchiveJobResponse>> getJobs(@Valid @ParameterObject SliceRequest request) {
+        return ApiResponse.success(CommonSuccessCode.OK, archiveJobService.findPage(request));
+    }
+
+    @Override
+    @GetMapping("/archive-jobs/{jobId}")
+    public ApiResponse<ArchiveJobResponse> getJob(@PathVariable Long jobId) {
+        return ApiResponse.success(CommonSuccessCode.OK, archiveJobService.get(jobId));
     }
 }

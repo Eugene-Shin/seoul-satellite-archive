@@ -16,7 +16,10 @@ class ArchiveCredentialsTest {
 
     private final ArchiveCredentials credentials = new ArchiveCredentials(
             new ArchiveProperties(
-                    null, Duration.ofMinutes(10), Map.of(DownloadAuth.EARTHDATA, List.of("earthdatacloud.nasa.gov"))),
+                    null,
+                    Duration.ofMinutes(10),
+                    Map.of(DownloadAuth.EARTHDATA, List.of("earthdatacloud.nasa.gov")),
+                    500),
             new MockEnvironment().withProperty("PROVIDER_NASA_CMR_TOKEN", " secret "));
 
     @Test
