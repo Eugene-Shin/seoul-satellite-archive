@@ -18,11 +18,8 @@ import {
 import type { CollectRun } from "@/features/collect/types";
 import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
+import { CELL, HEADER_CELL, MANAGE_CELL } from "@/shared/components/tableCells";
 import { formatKstDateTime } from "@/shared/utils/date";
-
-const CELL = "px-3 py-2 whitespace-nowrap";
-const HEADER_CELL = `${CELL} text-left font-medium`;
-const MANAGE_CELL = `${CELL} sticky right-0 text-center`;
 
 // 끝난 실행 알림은 팝업을 닫아도 동작하도록 CollectAdminDialog에서 한다
 export function CollectRunTable() {

@@ -10,10 +10,8 @@ import {
 import { useArchiveJobs } from "@/features/archive/queries";
 import type { ArchiveJob } from "@/features/archive/types";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { CELL, HEADER_CELL } from "@/shared/components/tableCells";
 import { formatKstDateTime } from "@/shared/utils/date";
-
-const CELL = "px-3 py-2 whitespace-nowrap";
-const HEADER_CELL = `${CELL} text-left font-medium`;
 
 export function ArchiveJobTable() {
     const { data, error, fetchNextPage, hasNextPage, isFetching, refetch } =

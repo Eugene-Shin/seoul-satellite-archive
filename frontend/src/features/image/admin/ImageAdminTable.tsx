@@ -36,11 +36,11 @@ import {
 import type { ImageResponse, ImageSearchParams } from "@/features/image/types";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
+import { CELL } from "@/shared/components/tableCells";
 import { Button } from "@/shared/components/ui/button";
 
 // 한 줄 고정: py-2(16px) + text-sm 줄 높이(20px) + 아래 테두리(1px)
 const ROW_HEIGHT = 37;
-const CELL = "px-3 py-2 whitespace-nowrap";
 
 // 글자는 왼쪽, 숫자는 오른쪽, 짧은 구분값은 가운데. 머리 칸과 값 칸이 같은 정렬을 쓴다
 const ALIGN = {

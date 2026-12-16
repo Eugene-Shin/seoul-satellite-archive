@@ -23,13 +23,10 @@ import type {
 } from "@/features/collect/types";
 import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
+import { CELL, HEADER_CELL, MANAGE_CELL } from "@/shared/components/tableCells";
 import { Button } from "@/shared/components/ui/button";
 import { Switch } from "@/shared/components/ui/switch";
 import { formatKstDateTime } from "@/shared/utils/date";
-
-const CELL = "px-3 py-2 whitespace-nowrap";
-const HEADER_CELL = `${CELL} text-left font-medium`;
-const MANAGE_CELL = `${CELL} sticky right-0 text-center`;
 
 export function CollectTargetTable() {
     const { data: targets, error, refetch } = useCollectTargets();
