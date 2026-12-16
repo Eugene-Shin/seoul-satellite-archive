@@ -103,12 +103,13 @@ export async function apiGet<S extends z.ZodType>(
     return parse(schema, await request(path, { signal }, params));
 }
 
-// 응답 data를 쓰는 POST. 본문 없이 보낸다
+// 응답 data를 쓰는 POST. 본문 없이 보내고, 조건은 쿼리 파라미터로 보낸다
 export async function apiPost<S extends z.ZodType>(
     path: string,
     schema: S,
+    params: QueryParams = {},
 ): Promise<z.infer<S>> {
-    return parse(schema, await request(path, { method: "POST" }));
+    return parse(schema, await request(path, { method: "POST" }, params));
 }
 
 function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {

@@ -1,0 +1,106 @@
+"use client";
+
+import { useEffect } from "react";
+
+import {
+    conditionSummary,
+    isJobActive,
+    jobTotal,
+} from "@/features/archive/archiveText";
+import { useArchiveJobs } from "@/features/archive/queries";
+import type { ArchiveJob } from "@/features/archive/types";
+import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { formatKstDateTime } from "@/shared/utils/date";
+
+const CELL = "px-3 py-2 whitespace-nowrap";
+const HEADER_CELL = `${CELL} text-left font-medium`;
+
+export function ArchiveJobTable() {
+    const { data, error, fetchNextPage, hasNextPage, isFetching, refetch } =
+        useArchiveJobs();
+
+    const jobs = data ? data.pages.flatMap((page) => page.content) : [];
+
+    useEffect(() => {
+        if (hasNextPage && !isFetching && !error) {
+            fetchNextPage();
+        }
+    }, [hasNextPage, isFetching, error, fetchNextPage]);
+
+    return (
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+                검색 결과에서 [아카이빙]으로 요청하신 작업입니다. 메타데이터
+                수집 대상의 파일 아카이빙 기능으로 저장되는 파일은 포함되지
+                않습니다.
+            </p>
+            <ErrorMessage error={error} onRetry={() => refetch()} />
+            <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
+                <table className="w-full text-sm">
+                    <thead className="sticky top-0 z-10 bg-muted">
+                        <tr>
+                            <th className={HEADER_CELL}>등록 시각</th>
+                            <th className={HEADER_CELL}>조건</th>
+                            <th className={HEADER_CELL}>영상 수</th>
+                            <th className={HEADER_CELL}>진행 현황</th>
+                            <th className={HEADER_CELL}>실패</th>
+                            <th className={HEADER_CELL}>상태</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {jobs.map((job) => (
+                            <ArchiveJobRow key={job.jobId} job={job} />
+                        ))}
+                    </tbody>
+                </table>
+                <EmptyNotice jobs={data ? jobs : undefined} />
+            </div>
+        </div>
+    );
+}
+
+function EmptyNotice({ jobs }: { jobs: ArchiveJob[] | undefined }) {
+    if (!jobs || jobs.length > 0) {
+        return null;
+    }
+    return (
+        <p className="p-4 text-center text-sm text-muted-foreground">
+            요청하신 아카이빙 작업이 없습니다.
+        </p>
+    );
+}
+
+function ArchiveJobRow({ job }: { job: ArchiveJob }) {
+    const conditions = conditionSummary(job.filter);
+    const total = jobTotal(job);
+    const percent = total === 0 ? 0 : Math.round((job.archived / total) * 100);
+    const failedClass = job.failed > 0 ? "text-destructive" : "";
+    const status = isJobActive(job) ? "진행 중" : "완료";
+
+    return (
+        <tr className="border-b">
+            <td className={CELL}>{formatKstDateTime(job.createdAt)}</td>
+            <td className={CELL}>
+                <span className="block max-w-80 truncate" title={conditions}>
+                    {conditions}
+                </span>
+            </td>
+            <td className={CELL}>{job.images}</td>
+            <td className={CELL}>
+                <div className="flex items-center gap-2">
+                    <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
+                        <div
+                            className="h-full bg-primary"
+                            style={{ width: `${percent}%` }}
+                        />
+                    </div>
+                    <span>
+                        {job.archived} / {total}
+                    </span>
+                </div>
+            </td>
+            <td className={`${CELL} ${failedClass}`}>{job.failed}</td>
+            <td className={CELL}>{status}</td>
+        </tr>
+    );
+}
