@@ -37,6 +37,21 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
             """)
     List<FileArchive> findFiles(Long imageId);
 
+    // 주요 밴드 zip에 담을 데이터 파일. 밴드 행이 없는 파일(scl)도 에셋 키로 맞추려고 LEFT JOIN,
+    // 층이 여럿인 파일(MODIS .hdf)은 여러 번 나와서 DISTINCT
+    @Query(value = """
+            SELECT DISTINCT f.file_id
+            FROM image_file f
+            JOIN satellite_image i ON i.image_id = f.image_id
+            JOIN main_band m ON m.collection_id = i.collection_id
+            LEFT JOIN image_file_band b ON b.file_id = f.file_id
+            WHERE f.image_id = :imageId
+              AND f.role = 'DATA'
+              AND (m.common_name = b.common_name OR m.name IN (b.band_name, f.asset_key))
+            ORDER BY f.file_id
+            """, nativeQuery = true)
+    List<Long> findMainBandFileIds(Long imageId);
+
     interface FileArchive {
         Long getFileId();
 

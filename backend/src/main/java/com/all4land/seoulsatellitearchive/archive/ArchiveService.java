@@ -10,6 +10,7 @@ import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.exception.BusinessException;
 import com.all4land.seoulsatellitearchive.global.response.CommonErrorCode;
 import com.all4land.seoulsatellitearchive.image.ImageFile;
+import com.all4land.seoulsatellitearchive.image.ImageFileBand;
 import com.all4land.seoulsatellitearchive.image.ImageFileRepository;
 import com.all4land.seoulsatellitearchive.image.ImageSar;
 import com.all4land.seoulsatellitearchive.image.ImageSarRepository;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -100,6 +102,7 @@ public class ArchiveService {
         if (!satelliteImageRepository.existsById(imageId)) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND);
         }
+        Set<Long> mainBands = Set.copyOf(archiveFileRepository.findMainBandFileIds(imageId));
         return archiveFileRepository.findFiles(imageId).stream()
                 .map(file -> {
                     String extension =
@@ -108,7 +111,8 @@ public class ArchiveService {
                             file.getFileId(),
                             file.getStatus(),
                             extension.isEmpty() ? null : extension,
-                            file.getSizeBytes());
+                            file.getSizeBytes(),
+                            mainBands.contains(file.getFileId()));
                 })
                 .toList();
     }
@@ -122,16 +126,66 @@ public class ArchiveService {
                 .findById(fileId)
                 .filter(archive -> archive.getStatus() == ArchiveFileStatus.ARCHIVED)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "아카이빙하지 않은 파일입니다."));
-        Path root = properties.root().toAbsolutePath().normalize();
-        Path path = root.resolve(file.getArchivePath()).normalize();
-        if (!path.startsWith(root) || !Files.isRegularFile(path)) {
-            throw new BusinessException(CommonErrorCode.NOT_FOUND, "서버에 파일이 없습니다.");
-        }
+        Path path = diskPath(file);
         Resource resource = new FileSystemResource(path);
         return new Stored(
                 resource,
                 mediaType(file.getFile().getMediaType(), resource),
                 path.getFileName().toString());
+    }
+
+    // 담을 파일을 모두 받았을 때만 만든다
+    @Transactional(readOnly = true)
+    public MainBandZip mainBandZip(Long imageId) {
+        SatelliteImage image = satelliteImageRepository
+                .findById(imageId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        List<Long> fileIds = archiveFileRepository.findMainBandFileIds(imageId);
+        if (fileIds.isEmpty()) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND, "주요 밴드가 없는 영상입니다.");
+        }
+        List<ArchiveFile> files = archiveFileRepository.findAllById(fileIds).stream()
+                .filter(file -> file.getStatus() == ArchiveFileStatus.ARCHIVED)
+                .sorted(Comparator.comparing(ArchiveFile::getFileId))
+                .toList();
+        if (files.size() < fileIds.size()) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "아직 받지 않은 주요 밴드 파일이 있습니다.");
+        }
+        List<Path> paths = files.stream().map(this::diskPath).toList();
+        ImageCollection collection = image.getCollection();
+        String credit = collection.getCreditText() == null
+                ? null
+                : collection.getCreditText() + " "
+                        + image.getAcquiredAt().atZone(ZoneOffset.UTC).getYear();
+        List<MainBandZip.ManifestFile> manifestFiles = files.stream()
+                .map(file -> new MainBandZip.ManifestFile(
+                        Path.of(file.getArchivePath()).getFileName().toString(),
+                        file.getFile().getBands().stream()
+                                .map(ImageFileBand::getBandName)
+                                .toList(),
+                        file.getSizeBytes(),
+                        file.getFile().getHref()))
+                .toList();
+        return new MainBandZip(
+                image.getTitle() + "_main_bands.zip",
+                paths,
+                new MainBandZip.Manifest(
+                        image.getTitle(),
+                        collection.getTitle(),
+                        collection.getLicenseName(),
+                        collection.getLicenseUrl(),
+                        credit,
+                        manifestFiles));
+    }
+
+    // 경로가 아카이브 루트 밖을 가리키거나 디스크에 없으면 내주지 않는다
+    private Path diskPath(ArchiveFile file) {
+        Path root = properties.root().toAbsolutePath().normalize();
+        Path path = root.resolve(file.getArchivePath()).normalize();
+        if (!path.startsWith(root) || !Files.isRegularFile(path)) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND, "서버에 파일이 없습니다.");
+        }
+        return path;
     }
 
     // 출처가 준 값, 없거나 잘못됐으면 확장자로 추측

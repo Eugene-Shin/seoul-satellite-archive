@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 @Tag(name = "Archive", description = "파일 아카이빙 API")
 public interface ArchiveApi {
@@ -32,6 +33,21 @@ public interface ArchiveApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 파일이거나 아직 받지 않은 파일")
     })
     ResponseEntity<Resource> download(Long fileId);
+
+    @Operation(
+            summary = "주요 밴드 zip 다운로드",
+            description = "컬렉션의 주요 밴드(main_band) 파일과 manifest.json(파일, 밴드, 크기, 출처, 라이선스 표기)을 zip으로 내려준다. "
+                    + "담을 파일을 모두 받았을 때만 만든다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "zip"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "404",
+                description = "없는 영상이거나 주요 밴드가 없는 영상"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "409",
+                description = "아직 받지 않은 주요 밴드 파일이 있음")
+    })
+    ResponseEntity<StreamingResponseBody> downloadMainBands(Long imageId);
 
     @Operation(
             summary = "검색 조건으로 아카이빙 요청",

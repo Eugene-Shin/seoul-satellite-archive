@@ -17,12 +17,14 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 @RestController
 @RequiredArgsConstructor
@@ -51,6 +53,21 @@ public class ArchiveController implements ArchiveApi {
                                 .build()
                                 .toString())
                 .body(stored.resource());
+    }
+
+    @Override
+    @GetMapping("/images/{imageId}/main-bands.zip")
+    public ResponseEntity<StreamingResponseBody> downloadMainBands(@PathVariable Long imageId) {
+        MainBandZip zip = archiveService.mainBandZip(imageId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(zip.filename(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .body(zip::write);
     }
 
     @Override

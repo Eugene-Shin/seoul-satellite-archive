@@ -7,4 +7,5 @@ public record ArchiveFileResponse(
         Long fileId,
         @Schema(description = "아카이빙을 요청하지 않은 파일은 null") ArchiveFileStatus status,
         @Schema(description = "받기 전에는 링크에서 뽑은 값. 모르면 null") String extension,
-        @Schema(description = "받은 파일만") Long sizeBytes) {}
+        @Schema(description = "받은 파일만") Long sizeBytes,
+        @Schema(description = "주요 밴드 zip에 담기는 파일") boolean mainBand) {}

@@ -1,5 +1,7 @@
 "use client";
 
+import { DownloadIcon } from "lucide-react";
+
 import {
     ARCHIVE_STATUS_NAMES,
     fileSizeText,
@@ -11,6 +13,7 @@ import { imageFileRoleSchema } from "@/features/image/schemas";
 import type { ArchiveFile, ImageFile } from "@/features/image/types";
 import { apiUrl } from "@/shared/api/client";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { Button, buttonVariants } from "@/shared/components/ui/button";
 
 export function ImageFileList({ imageId }: { imageId: number }) {
     const { data, isPending, error, refetch } = useImageDetail(imageId);
@@ -34,6 +37,7 @@ export function ImageFileList({ imageId }: { imageId: number }) {
     return (
         <section className="flex flex-col gap-3">
             <h3 className="font-semibold">파일 ({data.files.length})</h3>
+            <MainBandDownload imageId={imageId} archiveFiles={archiveFiles} />
             {imageFileRoleSchema.options.map((role) => {
                 const files = data.files.filter((file) => file.role === role);
                 if (files.length === 0) {
@@ -57,6 +61,67 @@ export function ImageFileList({ imageId }: { imageId: number }) {
                 );
             })}
         </section>
+    );
+}
+
+// 담을 파일을 모두 받았을 때만 받을 수 있다. 주요 밴드가 없는 영상(SAR 원본 묶음)은 보이지 않는다
+function MainBandDownload({
+    imageId,
+    archiveFiles,
+}: {
+    imageId: number;
+    archiveFiles: ArchiveFile[] | undefined;
+}) {
+    const mainBands = archiveFiles?.filter((file) => file.mainBand) ?? [];
+    if (mainBands.length === 0) {
+        return null;
+    }
+    const archived = mainBands.filter((file) => file.status === "ARCHIVED");
+    const ready = archived.length === mainBands.length;
+    const totalBytes = archived.reduce(
+        (sum, file) => sum + (file.sizeBytes ?? 0),
+        0,
+    );
+    const summary = [
+        `주요 밴드 파일 ${archived.length}/${mainBands.length}개 받음`,
+        ready ? fileSizeText(totalBytes) : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+
+    return (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+            <MainBandButton imageId={imageId} ready={ready} />
+            <span className="text-muted-foreground">{summary}</span>
+        </div>
+    );
+}
+
+// 저장은 서버의 attachment 헤더가 한다(다른 출처 링크라 download 속성은 무시된다)
+function MainBandButton({
+    imageId,
+    ready,
+}: {
+    imageId: number;
+    ready: boolean;
+}) {
+    if (!ready) {
+        return (
+            <Button variant="outline" size="sm" disabled>
+                <DownloadIcon />
+                주요 밴드 zip 다운로드
+            </Button>
+        );
+    }
+
+    return (
+        <a
+            href={apiUrl(`/api/images/${imageId}/main-bands.zip`).href}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+            <DownloadIcon />
+            주요 밴드 zip 다운로드
+        </a>
     );
 }
 

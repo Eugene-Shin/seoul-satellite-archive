@@ -260,8 +260,8 @@ class ArchiveServiceTest {
         assertThat(archiveService.files(imageId))
                 .hasSize(5)
                 .contains(
-                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L),
-                        new ArchiveFileResponse(b01, null, "tif", null));
+                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L, true),
+                        new ArchiveFileResponse(b01, null, "tif", null, false));
     }
 
     @Test
