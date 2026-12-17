@@ -1,5 +1,6 @@
 package com.all4land.seoulsatellitearchive.archive;
 
+import com.all4land.seoulsatellitearchive.archive.ArchiveService.Stored;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveJobResponse;
 import com.all4land.seoulsatellitearchive.archive.swagger.ArchiveApi;
@@ -9,9 +10,14 @@ import com.all4land.seoulsatellitearchive.global.response.ApiResponse;
 import com.all4land.seoulsatellitearchive.global.response.CommonSuccessCode;
 import com.all4land.seoulsatellitearchive.image.dto.ImageSearchRequest;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +36,21 @@ public class ArchiveController implements ArchiveApi {
     @GetMapping("/images/{imageId}/archive-files")
     public ApiResponse<List<ArchiveFileResponse>> getFiles(@PathVariable Long imageId) {
         return ApiResponse.success(CommonSuccessCode.OK, archiveService.files(imageId));
+    }
+
+    @Override
+    @GetMapping("/files/{fileId}")
+    public ResponseEntity<Resource> download(@PathVariable Long fileId) {
+        Stored stored = archiveService.stored(fileId);
+        return ResponseEntity.ok()
+                .contentType(stored.mediaType())
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline()
+                                .filename(stored.filename(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .body(stored.resource());
     }
 
     @Override

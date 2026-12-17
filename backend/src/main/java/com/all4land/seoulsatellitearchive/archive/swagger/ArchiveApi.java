@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
 
 @Tag(name = "Archive", description = "파일 아카이빙 API")
 public interface ArchiveApi {
@@ -20,6 +22,16 @@ public interface ArchiveApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 영상")
     })
     ApiResponse<List<ArchiveFileResponse>> getFiles(Long imageId);
+
+    @Operation(
+            summary = "아카이브 파일 다운로드",
+            description = "서버에 받은 파일을 내려준다. Range 헤더를 보내면 그 구간만 206으로 준다. " + "받지 않은 파일은 출처 링크(image_file.href)로 받는다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "파일 전체"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "206", description = "Range로 요청한 구간"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 파일이거나 아직 받지 않은 파일")
+    })
+    ResponseEntity<Resource> download(Long fileId);
 
     @Operation(
             summary = "검색 조건으로 아카이빙 요청",

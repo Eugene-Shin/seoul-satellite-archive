@@ -477,6 +477,27 @@ class ImageControllerTest {
                 .andExpect(jsonPath("$.data.content[0].thumbnailUrl").value("https://example.test/a.jpg"));
     }
 
+    // 받은 파일은 https 링크가 아니어도 후보가 되고, 출처 링크보다 앞서며 우리 API 주소로 준다
+    @Test
+    void searchReturnsArchivedThumbnailThroughApi() throws Exception {
+        long id = create(request);
+        jdbc.update(
+                "insert into image_file (image_id, asset_key, role, href) values (?, 'thumbnail', 'THUMBNAIL', ?)",
+                id,
+                "https://example.test/b.jpg");
+        Long fileId = jdbc.queryForObject("""
+                insert into image_file (image_id, asset_key, role, href)
+                values (?, 'thumbnail_2', 'THUMBNAIL', 's3://bucket/a.jpg') returning file_id
+                """, Long.class, id);
+        jdbc.update(
+                "insert into archive_file (file_id, status, archive_path, size_bytes, archived_at) "
+                        + "values (?, 'ARCHIVED', 't/a.jpg', 1, now())",
+                fileId);
+        mockMvc.perform(get("/api/images").param("keyword", "관리자 CRUD 테스트"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].thumbnailUrl").value("/api/files/" + fileId));
+    }
+
     // 해상도 범위가 겹치면 포함한다. fx-s2-low는 파일 픽셀 간격 10~60 m, fx-hls는 30 m. 해상도가 없는 영상은 빠진다
     @Test
     void resolutionRangeOverlapsImageResolution() throws Exception {

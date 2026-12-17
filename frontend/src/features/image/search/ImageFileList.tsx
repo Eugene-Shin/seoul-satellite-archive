@@ -9,6 +9,7 @@ import {
 import { useArchiveFiles, useImageDetail } from "@/features/image/queries";
 import { imageFileRoleSchema } from "@/features/image/schemas";
 import type { ArchiveFile, ImageFile } from "@/features/image/types";
+import { apiUrl } from "@/shared/api/client";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 
 export function ImageFileList({ imageId }: { imageId: number }) {
@@ -78,25 +79,29 @@ function FileRow({
 
     return (
         <li className="flex flex-wrap gap-x-2">
-            <FileLink file={file} />
+            <FileLink file={file} archived={archive?.status === "ARCHIVED"} />
             {detail && <span className="text-muted-foreground">{detail}</span>}
             {status && <span>{status}</span>}
         </li>
     );
 }
 
-function FileLink({ file }: { file: ImageFile }) {
-    if (!file.href.startsWith("http")) {
+// 받은 파일은 우리 서버에서, 아니면 출처 링크로 받는다. 브라우저가 열 수 없는 링크(s3 등)는 글자만
+function FileLink({ file, archived }: { file: ImageFile; archived: boolean }) {
+    if (!archived && !file.href.startsWith("http")) {
         return (
             <span className="break-all text-muted-foreground" title={file.href}>
                 {file.assetKey}
             </span>
         );
     }
+    const href = archived
+        ? apiUrl(`/api/files/${file.fileId}`).href
+        : file.href;
 
     return (
         <a
-            href={file.href}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
             className="break-all underline"

@@ -30,6 +30,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -106,6 +111,39 @@ public class ArchiveService {
                             file.getSizeBytes());
                 })
                 .toList();
+    }
+
+    public record Stored(Resource resource, MediaType mediaType, String filename) {}
+
+    // 받은 파일. 경로가 아카이브 루트 밖을 가리키면 내주지 않는다
+    @Transactional(readOnly = true)
+    public Stored stored(Long fileId) {
+        ArchiveFile file = archiveFileRepository
+                .findById(fileId)
+                .filter(archive -> archive.getStatus() == ArchiveFileStatus.ARCHIVED)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "아카이빙하지 않은 파일입니다."));
+        Path root = properties.root().toAbsolutePath().normalize();
+        Path path = root.resolve(file.getArchivePath()).normalize();
+        if (!path.startsWith(root) || !Files.isRegularFile(path)) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND, "서버에 파일이 없습니다.");
+        }
+        Resource resource = new FileSystemResource(path);
+        return new Stored(
+                resource,
+                mediaType(file.getFile().getMediaType(), resource),
+                path.getFileName().toString());
+    }
+
+    // 출처가 준 값, 없거나 잘못됐으면 확장자로 추측
+    private static MediaType mediaType(String value, Resource resource) {
+        if (value != null) {
+            try {
+                return MediaType.parseMediaType(value);
+            } catch (InvalidMediaTypeException ignored) {
+                // 확장자로 넘어간다
+            }
+        }
+        return MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM);
     }
 
     // 대기열이 비었으면 false

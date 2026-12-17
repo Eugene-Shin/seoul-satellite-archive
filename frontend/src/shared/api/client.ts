@@ -46,18 +46,23 @@ function toSearchParams(params: QueryParams): URLSearchParams {
     return searchParams;
 }
 
-async function request(
-    path: string,
-    init: RequestInit,
-    params: QueryParams = {},
-): Promise<unknown> {
+// 우리 API 경로를 주소로 바꾼다. 이미 전체 주소(출처 링크)면 그대로 둔다
+export function apiUrl(path: string): URL {
     const baseUrl = process.env.NEXT_PUBLIC_API_URL;
 
     if (!baseUrl) {
         throw new Error("NEXT_PUBLIC_API_URL이 설정되지 않았습니다.");
     }
 
-    const url = new URL(path, baseUrl);
+    return new URL(path, baseUrl);
+}
+
+async function request(
+    path: string,
+    init: RequestInit,
+    params: QueryParams = {},
+): Promise<unknown> {
+    const url = apiUrl(path);
     url.search = toSearchParams(params).toString();
 
     let response: Response;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { apiUrl } from "@/shared/api/client";
 import { sliceResponseSchema } from "@/shared/api/schemas";
 
 export const sensorTypeSchema = z.enum(["OPTICAL", "SAR"]);
@@ -99,6 +100,8 @@ export const multiPolygonSchema = z.object({
     coordinates: z.array(z.array(z.array(z.array(z.number())))),
 });
 
+const fileUrlSchema = z.string().transform((url) => apiUrl(url).href);
+
 export const imageResponseSchema = z.object({
     imageId: z.number(),
     provider: providerSchema,
@@ -115,8 +118,9 @@ export const imageResponseSchema = z.object({
     sar: sarSchema.nullable(),
     footprint: multiPolygonSchema,
     sourceUpdatedAt: z.iso.datetime().nullable(),
-    thumbnailUrl: z.string().nullable(),
-    overlayUrl: z.string().nullable(),
+    // 받은 파일은 서버가 우리 API 경로(/api/files/…)로 준다
+    thumbnailUrl: fileUrlSchema.nullable(),
+    overlayUrl: fileUrlSchema.nullable(),
     collected: z.boolean(),
 });
 
