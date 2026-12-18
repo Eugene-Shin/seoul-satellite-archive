@@ -155,7 +155,7 @@ function FileRow({
     );
 }
 
-// 실패하면 사유를 툴팁으로 보여 주고 그 자리에서 다시 받게 한다
+// 실패하면 사유를 괄호로 붙이고 그 자리에서 다시 받게 한다. 길면 한 줄로 자르고 전체는 툴팁으로
 function ArchiveStatusText({ archive }: { archive: ArchiveFile | undefined }) {
     const retry = useRetryArchiveFile();
     if (!archive?.status) {
@@ -166,17 +166,18 @@ function ArchiveStatusText({ archive }: { archive: ArchiveFile | undefined }) {
         return <span>{status}</span>;
     }
 
+    const failed = archive.failureReason
+        ? `${status} (${archive.failureReason})`
+        : status;
+
     function requestRetry(fileId: number) {
         retry.mutate(fileId, { onError: toastError });
     }
 
     return (
         <>
-            <span
-                className="text-destructive"
-                title={archive.failureReason ?? undefined}
-            >
-                {status}
+            <span className="max-w-72 truncate text-destructive" title={failed}>
+                {failed}
             </span>
             <IconButton
                 label="재시도"
