@@ -43,6 +43,9 @@ public class CollectRun {
 
     private Instant windowTo;
 
+    // 등록할 때의 대상 설정. 실행은 이 값으로 한다
+    private boolean updateExisting;
+
     private int found;
 
     private int inserted;
@@ -77,6 +80,7 @@ public class CollectRun {
         this.status = CollectRunStatus.QUEUED;
         this.windowFrom = windowFrom;
         this.windowTo = windowTo;
+        this.updateExisting = target.isUpdateExisting();
         this.createdAt = createdAt;
     }
 

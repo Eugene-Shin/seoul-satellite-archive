@@ -16,6 +16,7 @@ function run(changes: Partial<CollectRun>): CollectRun {
         status: "SUCCEEDED",
         windowFrom: "2026-11-10T00:00:00Z",
         windowTo: "2026-11-17T00:00:00Z",
+        updateExisting: false,
         found: 3,
         inserted: 2,
         updated: 0,

@@ -15,6 +15,7 @@ export type CollectTargetFormValues = {
     schedule: Schedule;
     lookbackDays: string;
     enabled: boolean;
+    updateExisting: boolean;
     autoArchive: boolean;
     aoi: string; // GeoJSON 글자
 };
@@ -35,6 +36,7 @@ export function emptyFormValues(
         schedule: DEFAULT_SCHEDULE,
         lookbackDays: String(DEFAULT_LOOKBACK_DAYS),
         enabled: true,
+        updateExisting: false,
         autoArchive: false,
         aoi: JSON.stringify(defaultAoi),
     };
@@ -46,6 +48,7 @@ export function toFormValues(target: CollectTarget): CollectTargetFormValues {
         schedule: fromCron(target.scheduleCron),
         lookbackDays: String(target.lookbackDays),
         enabled: target.enabled,
+        updateExisting: target.updateExisting,
         autoArchive: target.autoArchive,
         aoi: JSON.stringify(target.aoi),
     };
@@ -96,6 +99,7 @@ export function isSameForm(
         toCron(a.schedule) === toCron(b.schedule) &&
         a.lookbackDays === b.lookbackDays &&
         a.enabled === b.enabled &&
+        a.updateExisting === b.updateExisting &&
         a.autoArchive === b.autoArchive &&
         a.aoi === b.aoi
     );
@@ -112,6 +116,7 @@ export function toRequest(form: CollectTargetFormValues): CollectTargetRequest {
         scheduleCron: toCron(form.schedule),
         lookbackDays: Number(form.lookbackDays),
         enabled: form.enabled,
+        updateExisting: form.updateExisting,
         autoArchive: form.autoArchive,
     };
 }
@@ -127,6 +132,7 @@ export function requestFromTarget(
         scheduleCron: target.scheduleCron,
         lookbackDays: target.lookbackDays,
         enabled: target.enabled,
+        updateExisting: target.updateExisting,
         autoArchive: target.autoArchive,
         ...changes,
     };

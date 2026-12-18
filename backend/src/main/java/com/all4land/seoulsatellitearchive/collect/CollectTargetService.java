@@ -64,6 +64,7 @@ public class CollectTargetService {
                 scheduleCron,
                 Duration.ofDays(request.lookbackDays()),
                 request.enabled(),
+                request.updateExisting(),
                 request.autoArchive());
         // 위 검사와 저장 사이에 다른 요청이 먼저 등록하면 유니크 제약이 막는다
         try {
@@ -90,6 +91,7 @@ public class CollectTargetService {
                 scheduleCron(request),
                 Duration.ofDays(request.lookbackDays()),
                 request.enabled(),
+                request.updateExisting(),
                 request.autoArchive());
         return save(target);
     }

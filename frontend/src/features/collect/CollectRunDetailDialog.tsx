@@ -51,6 +51,7 @@ function RunDetail({ run }: { run: CollectRun }) {
         ["종류", RUN_TYPE_NAMES[run.runType]],
         ["상태", runStatusText(run)],
         ["조회 구간", runWindowText(run)],
+        ["수집마다 메타데이터 갱신", run.updateExisting ? "켜짐" : "꺼짐"],
         [
             "발견 / 추가 / 갱신 / 변경 없음 / 건너뜀",
             `${run.found} / ${run.inserted} / ${run.updated} / ${run.unchanged} / ${run.skipped}`,

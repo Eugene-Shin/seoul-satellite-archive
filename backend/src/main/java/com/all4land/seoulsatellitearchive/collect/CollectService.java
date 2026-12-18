@@ -74,7 +74,10 @@ public class CollectService {
 
     private enum SaveResult {
         INSERTED,
+        // 출처가 바꾼 영상
         UPDATED,
+        // 출처는 바꾸지 않았지만 수집마다 메타데이터 갱신 설정으로 메타데이터를 지금 규칙에 맞춰 다시 저장한 영상
+        RECONVERTED,
         UNCHANGED
     }
 
@@ -92,6 +95,7 @@ public class CollectService {
             Set<String> commonNames,
             List<CollectBandRule> bandRules,
             List<CollectSarRule> sarRules,
+            boolean updateExisting,
             boolean autoArchive) {}
 
     private record Saved(SaveResult result, Long imageId) {}
@@ -229,6 +233,7 @@ public class CollectService {
                         .collect(Collectors.toUnmodifiableSet()),
                 collectBandRuleRepository.findByCollection(collection.getId()),
                 collectSarRuleRepository.findByCollection(collection.getId()),
+                run.isUpdateExisting(),
                 target.isAutoArchive());
     }
 
@@ -298,7 +303,7 @@ public class CollectService {
         }
         switch (saved.result()) {
             case INSERTED -> progress.inserted++;
-            case UPDATED -> progress.updated++;
+            case UPDATED, RECONVERTED -> progress.updated++;
             case UNCHANGED -> progress.unchanged++;
         }
         if (context.autoArchive()) {
@@ -310,7 +315,8 @@ public class CollectService {
     private void archive(Saved saved) {
         try {
             switch (saved.result()) {
-                case INSERTED -> archiveService.enqueue(saved.imageId());
+                // 출처 파일은 그대로이므로 받은 파일은 두고, 새 규칙으로 목록에 생긴 파일만 넣는다
+                case INSERTED, RECONVERTED -> archiveService.enqueue(saved.imageId());
                 case UPDATED -> archiveService.refresh(saved.imageId());
                 case UNCHANGED -> {}
             }
@@ -349,7 +355,7 @@ public class CollectService {
         }
     }
 
-    // 출처 갱신 일시가 그대로면 바뀐 것이 없다고 보고 건드리지 않는다
+    // 출처가 바꾸지 않은 기존 영상은 건드리지 않는다. 수집마다 메타데이터 갱신 설정이 켜져 있으면 메타데이터를 지금 규칙으로 다시 저장한다
     private Saved save(RunContext context, JsonNode item) {
         Mapped mapped = ItemMappers.find(context.collectionCode())
                 .orElseThrow(() -> new IllegalStateException("매퍼가 없는 컬렉션입니다: " + context.collectionCode()))
@@ -359,10 +365,8 @@ public class CollectService {
         MultiPolygon footprint = request.toFootprint();
         Optional<SatelliteImage> existing =
                 satelliteImageRepository.findByCollection_IdAndSourceId(context.collectionId(), request.getSourceId());
-        Instant sourceUpdatedAt = request.getSourceUpdatedAt() == null
-                ? null
-                : request.getSourceUpdatedAt().toInstant();
-        if (existing.isPresent() && Objects.equals(existing.get().getSourceUpdatedAt(), sourceUpdatedAt)) {
+        boolean sourceUnchanged = existing.isPresent() && sourceUnchanged(existing.get(), request);
+        if (sourceUnchanged && !context.updateExisting()) {
             return new Saved(SaveResult.UNCHANGED, existing.get().getId());
         }
         SatelliteImage image = existing.orElseGet(
@@ -371,7 +375,22 @@ public class CollectService {
         satelliteImageRepository.saveAndFlush(image);
         syncFiles(image, completeBands(mapped.files(), context));
         imageService.replaceSar(image, completeSar(request.getSar(), context));
-        return new Saved(existing.isPresent() ? SaveResult.UPDATED : SaveResult.INSERTED, image.getId());
+        if (existing.isEmpty()) {
+            return new Saved(SaveResult.INSERTED, image.getId());
+        }
+        return new Saved(sourceUnchanged ? SaveResult.RECONVERTED : SaveResult.UPDATED, image.getId());
+    }
+
+    // 출처 갱신 일시가 같으면 출처가 바꾸지 않은 것이다. 출처가 갱신 일시를 주지 않으면 원본 메타데이터를 통째로 비교한다
+    private static boolean sourceUnchanged(SatelliteImage existing, ImageWriteRequest request) {
+        Instant sourceUpdatedAt = request.getSourceUpdatedAt() == null
+                ? null
+                : request.getSourceUpdatedAt().toInstant();
+        if (existing.getSourceUpdatedAt() == null && sourceUpdatedAt == null) {
+            Map<String, Object> rawMetadata = request.getRawMetadata() == null ? Map.of() : request.getRawMetadata();
+            return existing.getRawMetadata().equals(rawMetadata);
+        }
+        return Objects.equals(existing.getSourceUpdatedAt(), sourceUpdatedAt);
     }
 
     // 출처가 주지 않은 SAR 해상도는 촬영 모드로 SAR 규칙(collect_sar_rule)에서 채운다

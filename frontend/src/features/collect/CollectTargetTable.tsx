@@ -9,6 +9,7 @@ import {
     type CollectTargetEditing,
     CollectTargetFormDialog,
     ENABLED_HINT,
+    UPDATE_EXISTING_HINT,
 } from "@/features/collect/CollectTargetFormDialog";
 import { DeleteCollectTargetDialog } from "@/features/collect/DeleteCollectTargetDialog";
 import {
@@ -56,6 +57,12 @@ export function CollectTargetTable() {
                             <th className={HEADER_CELL}>재조회 기간</th>
                             <th className={HEADER_CELL} title={ENABLED_HINT}>
                                 메타데이터 정기 수집
+                            </th>
+                            <th
+                                className={HEADER_CELL}
+                                title={UPDATE_EXISTING_HINT}
+                            >
+                                수집마다 메타데이터 갱신
                             </th>
                             <th
                                 className={HEADER_CELL}
@@ -156,6 +163,15 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
                     aria-label={`${title} 메타데이터 정기 수집`}
                     checked={target.enabled}
                     onCheckedChange={(enabled) => change({ enabled })}
+                />
+            </td>
+            <td className={CELL}>
+                <Switch
+                    aria-label={`${title} 수집마다 메타데이터 갱신`}
+                    checked={target.updateExisting}
+                    onCheckedChange={(updateExisting) =>
+                        change({ updateExisting })
+                    }
                 />
             </td>
             <td className={CELL}>

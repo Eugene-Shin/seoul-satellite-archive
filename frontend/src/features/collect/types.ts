@@ -25,5 +25,6 @@ export type CollectTargetRequest = {
     scheduleCron: string;
     lookbackDays: number;
     enabled: boolean;
+    updateExisting: boolean;
     autoArchive: boolean;
 };
