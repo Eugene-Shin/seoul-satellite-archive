@@ -57,6 +57,18 @@ public class ArchiveJobService {
         return get(job.getJobId());
     }
 
+    // 작업에 묶인 파일 중 실패한 파일만 다시 받게 한다. 되돌릴 파일이 없으면 409
+    @Transactional
+    public ArchiveJobResponse retry(Long jobId) {
+        if (!archiveJobRepository.existsById(jobId)) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        if (archiveFileRepository.requeueFailedOfJob(jobId) == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "아카이빙에 실패한 파일이 없습니다.");
+        }
+        return get(jobId);
+    }
+
     public ArchiveJobResponse get(Long jobId) {
         return archiveJobRepository
                 .findProgress(jobId)

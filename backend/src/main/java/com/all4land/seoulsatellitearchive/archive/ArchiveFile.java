@@ -88,4 +88,9 @@ public class ArchiveFile {
         this.status = ArchiveFileStatus.FAILED;
         this.failureReason = reason;
     }
+
+    public void retry() {
+        this.status = ArchiveFileStatus.QUEUED;
+        this.failureReason = null;
+    }
 }

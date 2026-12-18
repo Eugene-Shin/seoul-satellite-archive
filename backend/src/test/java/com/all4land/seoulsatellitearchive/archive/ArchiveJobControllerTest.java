@@ -89,6 +89,30 @@ class ArchiveJobControllerTest {
                 .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
     }
 
+    // 작업에 묶인 파일 중 실패한 파일만 대기열로 돌리고, 돌릴 파일이 없으면 409
+    @Test
+    void retryRequeuesOnlyFailedFilesOfJob() throws Exception {
+        long jobId = createJob("fx-s2-low");
+        jdbc.update("""
+                UPDATE archive_file SET status = 'ARCHIVED', size_bytes = 1, archived_at = now()
+                WHERE file_id = (SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B04.tif')
+                """);
+        jdbc.update("""
+                UPDATE archive_file SET status = 'FAILED', failure_reason = '출처가 502로 응답했습니다.'
+                WHERE file_id = (SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B01.tif')
+                """);
+
+        mockMvc.perform(post(BASE + "/" + jobId + "/retry"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.queued").value(4))
+                .andExpect(jsonPath("$.data.archived").value(1))
+                .andExpect(jsonPath("$.data.failed").value(0));
+        mockMvc.perform(post(BASE + "/" + jobId + "/retry"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorDetail[0]").value("아카이빙에 실패한 파일이 없습니다."));
+        mockMvc.perform(post(BASE + "/-1/retry")).andExpect(status().isNotFound());
+    }
+
     @Test
     void rejectsInvalidRequests() throws Exception {
         mockMvc.perform(post(BASE).param("keyword", "fx"))

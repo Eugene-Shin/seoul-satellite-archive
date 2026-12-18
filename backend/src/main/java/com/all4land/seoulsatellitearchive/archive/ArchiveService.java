@@ -22,11 +22,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -40,6 +42,7 @@ import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.json.JsonMapper;
 
 // 영상 파일을 아카이브 대기열(archive_file QUEUED)에 넣고, 워커가 하나씩 받는다.
@@ -96,6 +99,19 @@ public class ArchiveService {
         return enqueue(imageId);
     }
 
+    // 실패한 파일 하나를 다시 받게 한다. 이미 실패 상태가 아니면(다른 요청이 먼저 되돌렸거나 받는 중·받음) 409.
+    // 행을 잠가서 동시에 온 재시도 중 하나만 되돌린다
+    @Transactional
+    public void retry(Long fileId) {
+        ArchiveFile file = archiveFileRepository
+                .findLockedByFileId(fileId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        if (file.getStatus() != ArchiveFileStatus.FAILED) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "아카이빙에 실패한 파일이 아닙니다.");
+        }
+        file.retry();
+    }
+
     // 영상의 모든 파일. 확장자는 받은 값, 없으면 링크에서 뽑은 값
     @Transactional(readOnly = true)
     public List<ArchiveFileResponse> files(Long imageId) {
@@ -112,6 +128,7 @@ public class ArchiveService {
                             file.getStatus(),
                             extension.isEmpty() ? null : extension,
                             file.getSizeBytes(),
+                            file.getFailureReason(),
                             mainBands.contains(file.getFileId()));
                 })
                 .toList();
@@ -215,11 +232,7 @@ public class ArchiveService {
         current = claim.fileId();
         Path root = properties.root();
         try {
-            Downloaded downloaded = downloader.download(
-                    claim.source(),
-                    root.resolve(claim.archivePath()),
-                    claim.etag(),
-                    etag -> update(claim.fileId(), file -> file.recordEtag(etag)));
+            Downloaded downloaded = downloadRetrying(claim, root);
             String archivePath = root.relativize(downloaded.path()).toString().replace('\\', '/');
             List<ArchiveEntry> entries = entries(downloaded);
             boolean rowExists = update(
@@ -239,6 +252,44 @@ public class ArchiveService {
             current = null;
         }
         return true;
+    }
+
+    // 출처의 일시적인 오류면 retryDelays만큼 기다렸다가 다시 받는다.
+    // 앞선 시도가 받은 ETag를 넘겨서 받다 만 .part를 이어받는다
+    private Downloaded downloadRetrying(Claim claim, Path root) {
+        List<Duration> delays = properties.retryDelays();
+        AtomicReference<String> etag = new AtomicReference<>(claim.etag());
+        for (int retries = 0; ; retries++) {
+            try {
+                return downloader.download(claim.source(), root.resolve(claim.archivePath()), etag.get(), received -> {
+                    etag.set(received);
+                    update(claim.fileId(), file -> file.recordEtag(received));
+                });
+            } catch (RuntimeException e) {
+                if (retries >= delays.size() || !retryable(e)) {
+                    throw e;
+                }
+                log.info("일시적인 오류로 {} 뒤 다시 받음 fileId={}: {}", delays.get(retries), claim.fileId(), reason(e));
+                sleep(delays.get(retries), e);
+            }
+        }
+    }
+
+    // 502·503·504이거나, 연결·읽기가 끊겼다(ResourceAccessException)
+    private static boolean retryable(RuntimeException e) {
+        return e instanceof ArchiveDownloadException download
+                ? download.isRetryable()
+                : e instanceof ResourceAccessException;
+    }
+
+    // 서버가 멈추는 중이면 기다리지 않고 원래 실패로 끝낸다
+    private static void sleep(Duration delay, RuntimeException failure) {
+        try {
+            Thread.sleep(delay);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
+        }
     }
 
     // zip이면 목차. 못 읽으면 크기가 출처와 같으니 출처 파일이 깨진 것이라 다시 받지 않고 목록만 비운다

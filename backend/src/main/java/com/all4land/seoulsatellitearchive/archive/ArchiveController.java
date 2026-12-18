@@ -56,6 +56,13 @@ public class ArchiveController implements ArchiveApi {
     }
 
     @Override
+    @PostMapping("/files/{fileId}/retry")
+    public ApiResponse<Void> retry(@PathVariable Long fileId) {
+        archiveService.retry(fileId);
+        return ApiResponse.success(CommonSuccessCode.OK);
+    }
+
+    @Override
     @GetMapping("/images/{imageId}/main-bands.zip")
     public ResponseEntity<StreamingResponseBody> downloadMainBands(@PathVariable Long imageId) {
         MainBandZip zip = archiveService.mainBandZip(imageId);
@@ -86,5 +93,11 @@ public class ArchiveController implements ArchiveApi {
     @GetMapping("/archive-jobs/{jobId}")
     public ApiResponse<ArchiveJobResponse> getJob(@PathVariable Long jobId) {
         return ApiResponse.success(CommonSuccessCode.OK, archiveJobService.get(jobId));
+    }
+
+    @Override
+    @PostMapping("/archive-jobs/{jobId}/retry")
+    public ApiResponse<ArchiveJobResponse> retryJob(@PathVariable Long jobId) {
+        return ApiResponse.success(CommonSuccessCode.OK, archiveJobService.retry(jobId));
     }
 }

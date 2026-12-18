@@ -17,6 +17,7 @@ import {
     fetchCollections,
     fetchFilterOptions,
     fetchImageDetail,
+    retryArchiveFile,
     searchImages,
     updateImage,
 } from "@/features/image/api";
@@ -95,6 +96,19 @@ export function useArchiveFiles(imageId: number) {
             query.state.data?.some((file) => isArchiveActive(file.status))
                 ? ARCHIVE_POLL_MS
                 : false,
+    });
+}
+
+// 새 상태(대기 중)를 받을 때까지 요청 중으로 둬서 버튼을 두 번 누르지 않게 한다
+export function useRetryArchiveFile() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: retryArchiveFile,
+        onSuccess: () =>
+            queryClient.invalidateQueries({
+                queryKey: ["image", "archive-files"],
+            }),
     });
 }
 

@@ -21,6 +21,8 @@ import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 // 출처 파일을 {경로}.part에 받고 다 받으면 이름을 바꾼다. 끊기면 .part를 남겨 두고 다음에 Range + If-Range로 이어받는다.
 // 받는 도중 60초 동안 데이터가 오지 않으면 실패하도록 HttpURLConnection(SimpleClientHttpRequestFactory)을 쓴다.
@@ -34,6 +36,10 @@ class ArchiveDownloader {
 
     private static final int MAX_REDIRECTS = 5;
     private static final Set<Integer> REDIRECTS = Set.of(301, 302, 303, 307, 308);
+    // 출처 서버나 그 앞단이 잠시 응답하지 못한 것
+    private static final Set<Integer> RETRYABLE = Set.of(502, 503, 504);
+    // 오류 응답에서 사유를 찾으려고 읽는 앞부분. 큰 오류 페이지를 다 읽지 않는다
+    private static final int ERROR_BODY_LIMIT = 2048;
 
     // 경로에 확장자가 없을 때 응답 Content-Type으로 정한다
     private static final Map<String, String> EXTENSIONS = Map.of(
@@ -153,7 +159,8 @@ class ArchiveDownloader {
             Files.deleteIfExists(part);
         }
         if (status != 200 && status != 206) {
-            throw new ArchiveDownloadException("출처가 " + status + "로 응답했습니다.");
+            throw new ArchiveDownloadException(
+                    "출처가 " + status + "로 응답했습니다." + errorDescription(response), RETRYABLE.contains(status));
         }
         HttpHeaders headers = response.getHeaders();
         // 로그인 페이지도 200으로 온다. 받다 만 .part를 덮어쓰지 않게 쓰기 전에 막는다
@@ -191,6 +198,19 @@ class ArchiveDownloader {
         }
         Files.move(part, saved, StandardCopyOption.REPLACE_EXISTING);
         return new Downloaded(saved, extension, size);
+    }
+
+    // OAuth 형식 오류 응답의 error_description(예: Earthdata 토큰 만료). JSON이 아니거나 없으면 빈 문자열
+    private static String errorDescription(ClientHttpResponse response) {
+        try (InputStream in = response.getBody()) {
+            String description = JsonMapper.shared()
+                    .readTree(in.readNBytes(ERROR_BODY_LIMIT))
+                    .path("error_description")
+                    .asString("");
+            return description.isBlank() ? "" : " " + description;
+        } catch (IOException | JacksonException e) {
+            return "";
+        }
     }
 
     // Content-Disposition 파일 이름이 먼저, 없으면 Content-Type. 못 찾으면 빈 문자열

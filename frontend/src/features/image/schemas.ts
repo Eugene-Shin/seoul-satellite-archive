@@ -93,6 +93,7 @@ export const archiveFileSchema = z.object({
     status: archiveStatusSchema.nullable(),
     extension: z.string().nullable(),
     sizeBytes: z.number().nullable(),
+    failureReason: z.string().nullable(),
     mainBand: z.boolean(),
 });
 

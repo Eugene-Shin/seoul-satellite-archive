@@ -1,6 +1,6 @@
 "use client";
 
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, RotateCcwIcon } from "lucide-react";
 
 import {
     ARCHIVE_STATUS_NAMES,
@@ -8,11 +8,16 @@ import {
     IMAGE_FILE_ROLE_NAMES,
     imageFileDetailText,
 } from "@/features/image/imageText";
-import { useArchiveFiles, useImageDetail } from "@/features/image/queries";
+import {
+    useArchiveFiles,
+    useImageDetail,
+    useRetryArchiveFile,
+} from "@/features/image/queries";
 import { imageFileRoleSchema } from "@/features/image/schemas";
 import type { ArchiveFile, ImageFile } from "@/features/image/types";
 import { apiUrl } from "@/shared/api/client";
-import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
+import { IconButton } from "@/shared/components/IconButton";
 import { Button, buttonVariants } from "@/shared/components/ui/button";
 
 export function ImageFileList({ imageId }: { imageId: number }) {
@@ -140,14 +145,50 @@ function FileRow({
     ]
         .filter(Boolean)
         .join(" · ");
-    const status = archive?.status ? ARCHIVE_STATUS_NAMES[archive.status] : "";
 
     return (
-        <li className="flex flex-wrap gap-x-2">
+        <li className="flex flex-wrap items-center gap-x-2">
             <FileLink file={file} archived={archive?.status === "ARCHIVED"} />
             {detail && <span className="text-muted-foreground">{detail}</span>}
-            {status && <span>{status}</span>}
+            <ArchiveStatusText archive={archive} />
         </li>
+    );
+}
+
+// 실패하면 사유를 툴팁으로 보여 주고 그 자리에서 다시 받게 한다
+function ArchiveStatusText({ archive }: { archive: ArchiveFile | undefined }) {
+    const retry = useRetryArchiveFile();
+    if (!archive?.status) {
+        return null;
+    }
+    const status = ARCHIVE_STATUS_NAMES[archive.status];
+    if (archive.status !== "FAILED") {
+        return <span>{status}</span>;
+    }
+
+    function requestRetry(fileId: number) {
+        retry.mutate(fileId, { onError: toastError });
+    }
+
+    return (
+        <>
+            <span
+                className="text-destructive"
+                title={archive.failureReason ?? undefined}
+            >
+                {status}
+            </span>
+            <IconButton
+                label="재시도"
+                title="재시도"
+                variant="ghost"
+                size="icon-xs"
+                disabled={retry.isPending}
+                onClick={() => requestRetry(archive.fileId)}
+            >
+                <RotateCcwIcon />
+            </IconButton>
+        </>
     );
 }
 

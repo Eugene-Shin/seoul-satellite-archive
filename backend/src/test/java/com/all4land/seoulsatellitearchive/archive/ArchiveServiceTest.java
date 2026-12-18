@@ -1,10 +1,13 @@
 package com.all4land.seoulsatellitearchive.archive;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.config.TestcontainersConfiguration;
+import com.all4land.seoulsatellitearchive.global.exception.BusinessException;
+import com.all4land.seoulsatellitearchive.global.response.CommonErrorCode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.persistence.EntityManager;
@@ -58,6 +61,10 @@ class ArchiveServiceTest {
 
     private HttpServer server;
     private int status;
+    private String errorBody;
+    // 처음 몇 번의 요청에 503을 돌려준다(잠깐 멈췄다 살아나는 출처). 그다음 요청부터 파일을 준다
+    private int failuresBeforeSuccess;
+    private int requests;
     private String contentType;
     private boolean truncate;
     private byte[] source;
@@ -67,6 +74,9 @@ class ArchiveServiceTest {
     @BeforeEach
     void setUp() throws IOException {
         status = 200;
+        errorBody = null;
+        failuresBeforeSuccess = 0;
+        requests = 0;
         contentType = null;
         truncate = false;
         source = BODY;
@@ -260,8 +270,8 @@ class ArchiveServiceTest {
         assertThat(archiveService.files(imageId))
                 .hasSize(5)
                 .contains(
-                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L, true),
-                        new ArchiveFileResponse(b01, null, "tif", null, false));
+                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L, null, true),
+                        new ArchiveFileResponse(b01, null, "tif", null, null, false));
     }
 
     @Test
@@ -325,6 +335,61 @@ class ArchiveServiceTest {
 
         assertThat(row()).containsEntry("status", "FAILED");
         assertThat((String) row().get("failure_reason")).contains("404");
+        assertThat(requests).isEqualTo(1);
+    }
+
+    // 오류 응답 JSON의 error_description을 사유에 붙인다
+    @Test
+    void addsErrorDescriptionToFailureReason() {
+        status = 401;
+        errorBody = "{\"error\":\"invalid_token\",\"error_description\":\"Token expired\"}";
+        insertQueued("t/a.tif", null);
+
+        archiveService.processNext();
+
+        assertThat(row()).containsEntry("failure_reason", "출처가 401로 응답했습니다. Token expired");
+    }
+
+    // 일시적인 오류는 retry-delays 개수만큼 다시 받는다(테스트는 2번, 기다리지 않음)
+    @Test
+    void retriesTransientErrorsThenArchives() {
+        failuresBeforeSuccess = 2;
+        insertQueued("t/a.tif", null);
+
+        archiveService.processNext();
+
+        assertThat(row()).containsEntry("status", "ARCHIVED");
+        assertThat(requests).isEqualTo(3);
+    }
+
+    @Test
+    void failsWhenTransientErrorsOutlastRetries() {
+        failuresBeforeSuccess = 3;
+        insertQueued("t/a.tif", null);
+
+        archiveService.processNext();
+
+        assertThat(row()).containsEntry("status", "FAILED").containsEntry("failure_reason", "출처가 503로 응답했습니다.");
+        assertThat(requests).isEqualTo(3);
+    }
+
+    // 실패한 파일만 대기열로 돌린다. 이미 돌렸으면 409, 아카이빙을 요청하지 않은 파일은 404
+    @Test
+    void retryRequeuesOnlyFailedFile() {
+        insertQueued("t/a.tif", null);
+        jdbc.update("UPDATE archive_file SET status = 'FAILED', failure_reason = 'x' WHERE file_id = ?", fileId);
+
+        archiveService.retry(fileId);
+
+        assertThat(row()).containsEntry("status", "QUEUED").containsEntry("failure_reason", null);
+        assertThatThrownBy(() -> archiveService.retry(fileId))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CommonErrorCode.CONFLICT));
+        long notRequested = jdbc.queryForObject(
+                "SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B01.tif'", Long.class);
+        assertThatThrownBy(() -> archiveService.retry(notRequested))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CommonErrorCode.NOT_FOUND));
     }
 
     // 링크에 확장자가 없으면 응답 Content-Type으로 붙인다
@@ -341,14 +406,22 @@ class ArchiveServiceTest {
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
+            requests++;
             receivedRange = exchange.getRequestHeaders().getFirst("Range");
             String ifRange = exchange.getRequestHeaders().getFirst("If-Range");
             if (ETAG.equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
                 exchange.sendResponseHeaders(304, -1);
                 return;
             }
+            if (failuresBeforeSuccess > 0) {
+                failuresBeforeSuccess--;
+                exchange.sendResponseHeaders(503, -1);
+                return;
+            }
             if (status != 200) {
-                exchange.sendResponseHeaders(status, -1);
+                byte[] error = errorBody == null ? new byte[0] : errorBody.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(status, error.length == 0 ? -1 : error.length);
+                exchange.getResponseBody().write(error);
                 return;
             }
             exchange.getResponseHeaders().set("ETag", ETAG);

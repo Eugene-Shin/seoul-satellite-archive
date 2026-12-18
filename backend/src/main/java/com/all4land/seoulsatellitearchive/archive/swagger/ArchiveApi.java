@@ -34,6 +34,16 @@ public interface ArchiveApi {
     })
     ResponseEntity<Resource> download(Long fileId);
 
+    @Operation(summary = "아카이빙 재시도", description = "아카이빙에 실패한 파일을 대기열에 다시 넣는다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "아카이빙을 요청하지 않은 파일"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                responseCode = "409",
+                description = "아카이빙에 실패한 파일이 아님(대기 중, 받는 중, 받음)")
+    })
+    ApiResponse<Void> retry(Long fileId);
+
     @Operation(
             summary = "주요 밴드 zip 다운로드",
             description = "컬렉션의 주요 밴드(main_band) 파일과 manifest.json(파일, 밴드, 크기, 출처, 라이선스 표기)을 zip으로 내려준다. "
@@ -76,4 +86,12 @@ public interface ArchiveApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 작업")
     })
     ApiResponse<ArchiveJobResponse> getJob(Long jobId);
+
+    @Operation(summary = "아카이빙 작업 재시도", description = "작업에 묶인 파일 중 아카이빙에 실패한 파일만 대기열에 다시 넣고, 바뀐 진행률을 준다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 작업"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "아카이빙에 실패한 파일이 없음")
+    })
+    ApiResponse<ArchiveJobResponse> retryJob(Long jobId);
 }

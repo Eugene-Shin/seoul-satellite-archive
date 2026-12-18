@@ -34,12 +34,11 @@ export const IMAGE_FILE_ROLE_NAMES: Record<ImageFileRole, string> = {
     METADATA: "메타데이터",
 };
 
-// 실패는 아직 받지 않은 파일과 똑같이 빈칸으로 보인다(사유와 재시도는 관리 화면)
 export const ARCHIVE_STATUS_NAMES: Record<ArchiveStatus, string> = {
     QUEUED: "대기 중",
     ARCHIVING: "아카이빙 중",
     ARCHIVED: "아카이빙 완료",
-    FAILED: "",
+    FAILED: "아카이빙 실패",
 };
 
 export function isArchiveActive(status: ArchiveStatus | null): boolean {
