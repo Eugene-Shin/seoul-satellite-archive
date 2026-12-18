@@ -8,13 +8,8 @@ import {
     runWindowText,
 } from "@/features/collect/runText";
 import type { CollectRun } from "@/features/collect/types";
+import { DetailDialog, DetailRows } from "@/shared/components/DetailDialog";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from "@/shared/components/ui/dialog";
 import { formatKstDateTime } from "@/shared/utils/date";
 
 type CollectRunDetailDialogProps = {
@@ -29,15 +24,9 @@ export function CollectRunDetailDialog({
     const detail = run ? <RunDetail run={run} /> : null;
 
     return (
-        // 여는 버튼이 없어서 onOpenChange는 닫을 때만 온다
-        <Dialog open={run !== null} onOpenChange={onClose}>
-            <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle>실행 상세</DialogTitle>
-                </DialogHeader>
-                {detail}
-            </DialogContent>
-        </Dialog>
+        <DetailDialog title="실행 상세" open={run !== null} onClose={onClose}>
+            {detail}
+        </DetailDialog>
     );
 }
 
@@ -63,14 +52,7 @@ function RunDetail({ run }: { run: CollectRun }) {
 
     return (
         <div className="flex min-h-0 flex-col gap-3 text-sm">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                {rows.map(([label, value]) => (
-                    <div key={label} className="contents">
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd className="break-all">{value}</dd>
-                    </div>
-                ))}
-            </dl>
+            <DetailRows rows={rows} />
             {run.failureReason && (
                 <p className="break-all text-destructive">
                     실패 사유: {run.failureReason}

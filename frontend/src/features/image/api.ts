@@ -43,10 +43,6 @@ export function fetchArchiveFiles(imageId: number, signal?: AbortSignal) {
     );
 }
 
-export function retryArchiveFile(fileId: number) {
-    return apiSend("POST", `/api/files/${fileId}/retry`);
-}
-
 export function createImage(request: ImageWriteRequest) {
     return apiSend("POST", "/api/images", request);
 }

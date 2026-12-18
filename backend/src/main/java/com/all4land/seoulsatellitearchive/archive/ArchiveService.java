@@ -5,6 +5,8 @@ import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Source;
 import com.all4land.seoulsatellitearchive.archive.ArchiveFileRepository.Trash;
 import com.all4land.seoulsatellitearchive.archive.ArchivePaths.Scene;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.ArchiveSummaryResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.FailedFileResponse;
 import com.all4land.seoulsatellitearchive.collection.ImageCollection;
 import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.exception.BusinessException;
@@ -110,6 +112,28 @@ public class ArchiveService {
             throw new BusinessException(CommonErrorCode.CONFLICT, "아카이빙에 실패한 파일이 아닙니다.");
         }
         file.retry();
+    }
+
+    @Transactional(readOnly = true)
+    public ArchiveSummaryResponse summary() {
+        return ArchiveSummaryResponse.from(archiveFileRepository.summarize());
+    }
+
+    @Transactional(readOnly = true)
+    public List<FailedFileResponse> failedFiles() {
+        return archiveFileRepository.findFailed().stream()
+                .map(FailedFileResponse::from)
+                .toList();
+    }
+
+    // 실패한 파일을 모두 다시 받게 하고 되돌린 개수를 준다. 되돌릴 파일이 없으면 409
+    @Transactional
+    public int retryFailed() {
+        int requeued = archiveFileRepository.requeueAllFailed();
+        if (requeued == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "아카이빙에 실패한 파일이 없습니다.");
+        }
+        return requeued;
     }
 
     // 영상의 모든 파일. 확장자는 받은 값, 없으면 링크에서 뽑은 값

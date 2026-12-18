@@ -41,3 +41,18 @@ export const archiveJobSchema = z.object({
 });
 
 export const archiveJobPageSchema = sliceResponseSchema(archiveJobSchema);
+
+// 대기열 전체(요청 작업과 자동 아카이빙)의 상태별 파일 수
+export const archiveSummarySchema = z.object({
+    queued: z.number(),
+    archiving: z.number(),
+    failed: z.number(),
+});
+
+export const failedFileSchema = z.object({
+    fileId: z.number(),
+    imageId: z.number(),
+    imageTitle: z.string(),
+    fileName: z.string(),
+    failureReason: z.string(),
+});

@@ -2,17 +2,14 @@
 
 import { DownloadIcon, RotateCcwIcon } from "lucide-react";
 
+import { useRetryArchiveFile } from "@/features/archive/queries";
 import {
     ARCHIVE_STATUS_NAMES,
     fileSizeText,
     IMAGE_FILE_ROLE_NAMES,
     imageFileDetailText,
 } from "@/features/image/imageText";
-import {
-    useArchiveFiles,
-    useImageDetail,
-    useRetryArchiveFile,
-} from "@/features/image/queries";
+import { useArchiveFiles, useImageDetail } from "@/features/image/queries";
 import { imageFileRoleSchema } from "@/features/image/schemas";
 import type { ArchiveFile, ImageFile } from "@/features/image/types";
 import { apiUrl } from "@/shared/api/client";

@@ -97,6 +97,52 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
             """, nativeQuery = true)
     int requeueFailedOfJob(Long jobId);
 
+    // 실패한 파일을 모두 다시 받게 한다. 요청 작업과 자동 아카이빙을 가리지 않는다
+    @Modifying(clearAutomatically = true)
+    @Query(
+            value = "UPDATE archive_file SET status = 'QUEUED', failure_reason = NULL WHERE status = 'FAILED'",
+            nativeQuery = true)
+    int requeueAllFailed();
+
+    // 대기열 전체의 상태별 개수. 요청 작업과 자동 아카이빙을 함께 센다
+    @Query(value = """
+            SELECT count(*) FILTER (WHERE status = 'QUEUED') AS queued,
+                   count(*) FILTER (WHERE status = 'ARCHIVING') AS archiving,
+                   count(*) FILTER (WHERE status = 'FAILED') AS failed
+            FROM archive_file
+            """, nativeQuery = true)
+    Summary summarize();
+
+    interface Summary {
+        long getQueued();
+
+        long getArchiving();
+
+        long getFailed();
+    }
+
+    // 실패한 파일 전체. 먼저 넣은 파일이 위로
+    @Query("""
+            select a.fileId as fileId, i.id as imageId, i.title as imageTitle, a.archivePath as archivePath,
+                   a.failureReason as failureReason
+            from ArchiveFile a join a.file f join f.image i
+            where a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.FAILED
+            order by a.createdAt, a.fileId
+            """)
+    List<FailedFile> findFailed();
+
+    interface FailedFile {
+        Long getFileId();
+
+        Long getImageId();
+
+        String getImageTitle();
+
+        String getArchivePath();
+
+        String getFailureReason();
+    }
+
     @Transactional
     @Modifying
     @Query("""

@@ -2,6 +2,7 @@ package com.all4land.seoulsatellitearchive.archive;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -113,6 +114,41 @@ class ArchiveJobControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorDetail[0]").value("아카이빙에 실패한 파일이 없습니다."));
         mockMvc.perform(post(BASE + "/-1/retry")).andExpect(status().isNotFound());
+    }
+
+    // 요약·실패 목록·모두 재시도는 작업과 상관없이 대기열 전체를 본다. 어느 작업에도 묶이지 않은 파일
+    // (자동 아카이빙을 작업으로 묶기 전에 넣은 파일)도 포함한다
+    @Test
+    void summarizesAndRetriesAllFailedFiles() throws Exception {
+        createJob("fx-s2-low");
+        jdbc.update("""
+                UPDATE archive_file SET status = 'FAILED', failure_reason = '출처가 502로 응답했습니다.'
+                WHERE file_id = (SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B01.tif')
+                """);
+        jdbc.update("""
+                INSERT INTO archive_file (file_id, status, archive_path, failure_reason)
+                SELECT f.file_id, 'FAILED', 't/s1.zip', '로그인 페이지'
+                FROM image_file f JOIN satellite_image i ON i.image_id = f.image_id WHERE i.source_id = 'fx_s1'
+                """);
+
+        mockMvc.perform(get("/api/archive-files/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.queued").value(4))
+                .andExpect(jsonPath("$.data.archiving").value(0))
+                .andExpect(jsonPath("$.data.failed").value(2));
+        mockMvc.perform(get("/api/archive-files/failed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].imageTitle").isNotEmpty())
+                .andExpect(jsonPath("$.data[*].fileName", hasItem("s1.zip")))
+                .andExpect(jsonPath("$.data[*].failureReason", hasItem("출처가 502로 응답했습니다.")));
+
+        mockMvc.perform(post("/api/archive-files/retry-failed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(2));
+        mockMvc.perform(post("/api/archive-files/retry-failed"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorDetail[0]").value("아카이빙에 실패한 파일이 없습니다."));
     }
 
     @Test

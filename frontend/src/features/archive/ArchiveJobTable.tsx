@@ -1,15 +1,18 @@
 "use client";
 
+import { RotateCcwIcon } from "lucide-react";
 import { useEffect } from "react";
 
+import { ArchiveQueueSummary } from "@/features/archive/ArchiveQueueSummary";
 import {
     isJobActive,
     jobDescription,
     jobTotal,
 } from "@/features/archive/archiveText";
-import { useArchiveJobs } from "@/features/archive/queries";
+import { useArchiveJobs, useRetryArchiveJob } from "@/features/archive/queries";
 import type { ArchiveJob } from "@/features/archive/types";
-import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
+import { IconButton } from "@/shared/components/IconButton";
 import { CELL, HEADER_CELL } from "@/shared/components/tableCells";
 import { formatKstDateTime } from "@/shared/utils/date";
 
@@ -27,6 +30,7 @@ export function ArchiveJobTable() {
 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <ArchiveQueueSummary />
             <p className="text-sm text-muted-foreground">
                 검색 결과에서 [아카이빙]으로 요청하신 작업과, 파일 아카이빙이
                 켜진 수집 대상이 수집할 때마다 생기는 자동 아카이빙 작업입니다.
@@ -96,8 +100,38 @@ function ArchiveJobRow({ job }: { job: ArchiveJob }) {
                     </span>
                 </div>
             </td>
-            <td className={`${CELL} ${failedClass}`}>{job.failed}</td>
+            <td className={`${CELL} ${failedClass}`}>
+                <FailedCount job={job} />
+            </td>
             <td className={CELL}>{status}</td>
         </tr>
+    );
+}
+
+// 실패한 파일이 있으면 이 작업의 실패한 파일만 다시 받을 수 있다
+function FailedCount({ job }: { job: ArchiveJob }) {
+    const retry = useRetryArchiveJob();
+    if (job.failed === 0) {
+        return 0;
+    }
+
+    function requestRetry() {
+        retry.mutate(job.jobId, { onError: toastError });
+    }
+
+    return (
+        <span className="flex items-center gap-1">
+            {job.failed}
+            <IconButton
+                label="재시도"
+                title="재시도"
+                variant="ghost"
+                size="icon-xs"
+                disabled={retry.isPending}
+                onClick={requestRetry}
+            >
+                <RotateCcwIcon />
+            </IconButton>
+        </span>
     );
 }

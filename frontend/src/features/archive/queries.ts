@@ -1,15 +1,88 @@
 import {
     useInfiniteQuery,
     useMutation,
+    useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 
-import { createArchiveJob, fetchArchiveJobs } from "@/features/archive/api";
+import {
+    createArchiveJob,
+    fetchArchiveJobs,
+    fetchArchiveSummary,
+    fetchFailedFiles,
+    retryArchiveFile,
+    retryArchiveJob,
+    retryFailedFiles,
+} from "@/features/archive/api";
 import { isJobActive } from "@/features/archive/archiveText";
 import type { ImageSearchParams } from "@/features/image/types";
 
 const JOBS_KEY = ["archive", "jobs"];
 const ACTIVE_POLL_MS = 5000;
+
+// 대기 중이거나 받는 중인 파일이 있는 동안만 다시 받는다
+export function useArchiveSummary() {
+    return useQuery({
+        queryKey: ["archive", "summary"],
+        queryFn: ({ signal }) => fetchArchiveSummary(signal),
+        refetchInterval: (query) => {
+            const summary = query.state.data;
+            return summary && summary.queued + summary.archiving > 0
+                ? ACTIVE_POLL_MS
+                : false;
+        },
+    });
+}
+
+// 받는 동안 새로 실패할 수 있으므로 요약과 같이 다시 받는다
+export function useFailedFiles(active: boolean) {
+    return useQuery({
+        queryKey: ["archive", "failed"],
+        queryFn: ({ signal }) => fetchFailedFiles(signal),
+        refetchInterval: active ? ACTIVE_POLL_MS : false,
+    });
+}
+
+// 대기열을 바꾼 뒤(요청, 재시도) 작업 표·요약·실패 목록과 영상 상세의 파일별 상태를 다시 받는다.
+// 새 상태를 받을 때까지 요청 중으로 둬서 버튼을 두 번 누르지 않게 한다
+function useRefreshArchiveState() {
+    const queryClient = useQueryClient();
+
+    return () =>
+        Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["archive"] }),
+            queryClient.invalidateQueries({
+                queryKey: ["image", "archive-files"],
+            }),
+        ]);
+}
+
+export function useRetryArchiveFile() {
+    const refresh = useRefreshArchiveState();
+
+    return useMutation({
+        mutationFn: retryArchiveFile,
+        onSuccess: refresh,
+    });
+}
+
+export function useRetryArchiveJob() {
+    const refresh = useRefreshArchiveState();
+
+    return useMutation({
+        mutationFn: retryArchiveJob,
+        onSuccess: refresh,
+    });
+}
+
+export function useRetryFailedFiles() {
+    const refresh = useRefreshArchiveState();
+
+    return useMutation({
+        mutationFn: retryFailedFiles,
+        onSuccess: refresh,
+    });
+}
 
 // 받는 중인 작업이 있는 동안만 다시 받는다
 export function useArchiveJobs() {
@@ -27,18 +100,15 @@ export function useArchiveJobs() {
     });
 }
 
-// 상세의 파일별 아카이빙 상태도 바뀌므로 함께 다시 받는다
+// 아카이빙 요청 확인 창은 서버가 받으면 바로 닫는다. 진행 현황·파일 상태는 뒤에서 다시 받는다
 export function useCreateArchiveJob() {
-    const queryClient = useQueryClient();
+    const refresh = useRefreshArchiveState();
 
     return useMutation({
         mutationFn: (conditions: ImageSearchParams) =>
             createArchiveJob(conditions),
         onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: JOBS_KEY });
-            void queryClient.invalidateQueries({
-                queryKey: ["image", "archive-files"],
-            });
+            void refresh();
         },
     });
 }

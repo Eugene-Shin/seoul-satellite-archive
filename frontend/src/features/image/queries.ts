@@ -17,7 +17,6 @@ import {
     fetchCollections,
     fetchFilterOptions,
     fetchImageDetail,
-    retryArchiveFile,
     searchImages,
     updateImage,
 } from "@/features/image/api";
@@ -100,18 +99,6 @@ export function useArchiveFiles(imageId: number) {
 }
 
 // 새 상태(대기 중)를 받을 때까지 요청 중으로 둬서 버튼을 두 번 누르지 않게 한다
-export function useRetryArchiveFile() {
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: retryArchiveFile,
-        onSuccess: () =>
-            queryClient.invalidateQueries({
-                queryKey: ["image", "archive-files"],
-            }),
-    });
-}
-
 // 쓰기 뒤 검색 결과·관리 목록·선택지·상세를 모두 다시 받게 한다
 function useInvalidateImages() {
     const queryClient = useQueryClient();
