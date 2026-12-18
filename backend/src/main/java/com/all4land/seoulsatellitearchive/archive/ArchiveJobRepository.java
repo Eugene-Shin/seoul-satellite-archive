@@ -19,8 +19,12 @@ public interface ArchiveJobRepository extends JpaRepository<ArchiveJob, Long> {
             """, nativeQuery = true)
     int addFiles(Long jobId, List<Long> imageIds);
 
+    Optional<ArchiveJob> findByCollectRunId(Long collectRunId);
+
+    // 자동 작업은 저장해 둔 컬렉션의 이름을 함께 준다
     String PROGRESS = """
-            SELECT j.job_id AS jobId, CAST(j.filter AS text) AS filter, j.created_at AS createdAt,
+            SELECT j.job_id AS jobId, j.kind AS kind, CAST(j.filter AS text) AS filter,
+                   j.collect_run_id AS collectRunId, c.title AS collectionTitle, j.created_at AS createdAt,
                    count(DISTINCT f.image_id) AS images,
                    count(a.file_id) FILTER (WHERE a.status = 'QUEUED') AS queued,
                    count(a.file_id) FILTER (WHERE a.status = 'ARCHIVING') AS archiving,
@@ -30,21 +34,30 @@ public interface ArchiveJobRepository extends JpaRepository<ArchiveJob, Long> {
                      LEFT JOIN archive_job_file jf ON jf.job_id = j.job_id
                      LEFT JOIN archive_file a ON a.file_id = jf.file_id
                      LEFT JOIN image_file f ON f.file_id = jf.file_id
+                     LEFT JOIN image_collection c ON c.collection_id = j.collection_id
             """;
 
-    @Query(value = PROGRESS + "WHERE j.job_id = :jobId GROUP BY j.job_id", nativeQuery = true)
+    String GROUP = " GROUP BY j.job_id, c.collection_id ";
+
+    @Query(value = PROGRESS + "WHERE j.job_id = :jobId" + GROUP, nativeQuery = true)
     Optional<Progress> findProgress(Long jobId);
 
     // 최근 작업이 위로. beforeJobId보다 앞선 작업만
     @Query(
-            value = PROGRESS + "WHERE j.job_id < :beforeJobId GROUP BY j.job_id ORDER BY j.job_id DESC LIMIT :limit",
+            value = PROGRESS + "WHERE j.job_id < :beforeJobId" + GROUP + "ORDER BY j.job_id DESC LIMIT :limit",
             nativeQuery = true)
     List<Progress> findPage(long beforeJobId, int limit);
 
     interface Progress {
         Long getJobId();
 
+        ArchiveJobKind getKind();
+
         String getFilter();
+
+        Long getCollectRunId();
+
+        String getCollectionTitle();
 
         Instant getCreatedAt();
 

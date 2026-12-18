@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-// 검색 조건에 맞는 영상의 파일을 대기열에 넣고 작업으로 묶는다. 받는 것은 워커가 한다
+// 대기열에 넣은 파일을 작업으로 묶는다. 요청 작업은 검색 조건에 맞는 영상, 자동 작업은 수집 실행 하나가 넣은 영상. 받는 것은 워커가 한다
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -52,9 +52,18 @@ public class ArchiveJobService {
                 .toList();
         imageIds.forEach(archiveService::enqueue);
         archiveFileRepository.requeueFailed(imageIds);
-        ArchiveJob job = archiveJobRepository.save(new ArchiveJob(filter(request)));
+        ArchiveJob job = archiveJobRepository.save(ArchiveJob.request(filter(request)));
         archiveJobRepository.addFiles(job.getJobId(), imageIds);
         return get(job.getJobId());
+    }
+
+    // 자동 아카이빙: 수집 실행이 대기열에 넣은 영상의 파일을 그 실행의 작업에 잇는다. 작업은 처음 넣을 때 만든다
+    @Transactional
+    public void addCollected(Long collectRunId, Long collectionId, Long imageId) {
+        ArchiveJob job = archiveJobRepository
+                .findByCollectRunId(collectRunId)
+                .orElseGet(() -> archiveJobRepository.save(ArchiveJob.auto(collectRunId, collectionId)));
+        archiveJobRepository.addFiles(job.getJobId(), List.of(imageId));
     }
 
     // 작업에 묶인 파일 중 실패한 파일만 다시 받게 한다. 되돌릴 파일이 없으면 409

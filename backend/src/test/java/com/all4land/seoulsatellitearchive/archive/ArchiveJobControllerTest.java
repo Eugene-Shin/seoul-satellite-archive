@@ -52,6 +52,8 @@ class ArchiveJobControllerTest {
 
         String created = mockMvc.perform(post(BASE).param("keyword", "fx-s2").param("size", "5"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.kind").value("REQUEST"))
+                .andExpect(jsonPath("$.data.collectRunId").doesNotExist())
                 .andExpect(jsonPath("$.data.filter.keyword").value("fx-s2"))
                 .andExpect(jsonPath("$.data.filter.size").doesNotExist())
                 .andExpect(jsonPath("$.data.filter.cloudMax").doesNotExist())

@@ -23,9 +23,15 @@ export const archiveFilterSchema = z.object({
     bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
 });
 
+// REQUEST: 검색 조건으로 요청한 작업, AUTO: 파일 아카이빙이 켜진 수집 대상의 수집 실행 하나가 넣은 파일
+export const archiveJobKindSchema = z.enum(["REQUEST", "AUTO"]);
+
 export const archiveJobSchema = z.object({
     jobId: z.number(),
-    filter: archiveFilterSchema,
+    kind: archiveJobKindSchema,
+    filter: archiveFilterSchema.nullable(),
+    collectRunId: z.number().nullable(),
+    collectionTitle: z.string().nullable(),
     createdAt: z.iso.datetime(),
     images: z.number(),
     queued: z.number(),

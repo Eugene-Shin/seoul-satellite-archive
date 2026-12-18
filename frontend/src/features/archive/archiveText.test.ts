@@ -4,6 +4,7 @@ import {
     conditionItems,
     conditionSummary,
     isJobActive,
+    jobDescription,
 } from "@/features/archive/archiveText";
 import type { ArchiveJob } from "@/features/archive/types";
 
@@ -47,18 +48,49 @@ describe("conditionSummary", () => {
     });
 });
 
-describe("isJobActive", () => {
-    const job: ArchiveJob = {
-        jobId: 1,
-        filter: {},
-        createdAt: "2026-12-16T00:00:00Z",
-        images: 1,
-        queued: 0,
-        archiving: 0,
-        archived: 3,
-        failed: 1,
-    };
+const job: ArchiveJob = {
+    jobId: 1,
+    kind: "REQUEST",
+    filter: {},
+    collectRunId: null,
+    collectionTitle: null,
+    createdAt: "2026-12-16T00:00:00Z",
+    images: 1,
+    queued: 0,
+    archiving: 0,
+    archived: 3,
+    failed: 1,
+};
 
+describe("jobDescription", () => {
+    it("요청 작업은 검색 조건, 자동 작업은 수집 실행을 보여 준다", () => {
+        expect(jobDescription({ ...job, filter: { keyword: "S2" } })).toBe(
+            "제목: S2",
+        );
+        const auto: ArchiveJob = {
+            ...job,
+            kind: "AUTO",
+            filter: null,
+            collectRunId: 33,
+            collectionTitle: "Sentinel-2 L2A",
+        };
+        expect(jobDescription(auto)).toBe(
+            "자동 아카이빙 · Sentinel-2 L2A 수집 #33",
+        );
+        expect(jobDescription({ ...auto, collectRunId: null })).toBe(
+            "자동 아카이빙 · Sentinel-2 L2A 수집",
+        );
+        expect(
+            jobDescription({
+                ...auto,
+                collectRunId: null,
+                collectionTitle: null,
+            }),
+        ).toBe("자동 아카이빙");
+    });
+});
+
+describe("isJobActive", () => {
     it("대기·받는 중인 파일이 남았을 때만 진행 중이다", () => {
         expect(isJobActive(job)).toBe(false);
         expect(isJobActive({ ...job, archiving: 1 })).toBe(true);

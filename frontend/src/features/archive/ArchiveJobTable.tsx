@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 
 import {
-    conditionSummary,
     isJobActive,
+    jobDescription,
     jobTotal,
 } from "@/features/archive/archiveText";
 import { useArchiveJobs } from "@/features/archive/queries";
@@ -28,9 +28,8 @@ export function ArchiveJobTable() {
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-                검색 결과에서 [아카이빙]으로 요청하신 작업입니다. 메타데이터
-                수집 대상의 파일 아카이빙 기능으로 저장되는 파일은 포함되지
-                않습니다.
+                검색 결과에서 [아카이빙]으로 요청하신 작업과, 파일 아카이빙이
+                켜진 수집 대상이 수집할 때마다 생기는 자동 아카이빙 작업입니다.
             </p>
             <ErrorMessage error={error} onRetry={() => refetch()} />
             <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
@@ -38,7 +37,7 @@ export function ArchiveJobTable() {
                     <thead className="sticky top-0 z-10 bg-muted">
                         <tr>
                             <th className={HEADER_CELL}>등록 시각</th>
-                            <th className={HEADER_CELL}>조건</th>
+                            <th className={HEADER_CELL}>작업 정보</th>
                             <th className={HEADER_CELL}>영상 수</th>
                             <th className={HEADER_CELL}>진행 현황</th>
                             <th className={HEADER_CELL}>실패</th>
@@ -63,13 +62,13 @@ function EmptyNotice({ jobs }: { jobs: ArchiveJob[] | undefined }) {
     }
     return (
         <p className="p-4 text-center text-sm text-muted-foreground">
-            요청하신 아카이빙 작업이 없습니다.
+            아카이빙 작업이 없습니다.
         </p>
     );
 }
 
 function ArchiveJobRow({ job }: { job: ArchiveJob }) {
-    const conditions = conditionSummary(job.filter);
+    const conditions = jobDescription(job);
     const total = jobTotal(job);
     const percent = total === 0 ? 0 : Math.round((job.archived / total) * 100);
     const failedClass = job.failed > 0 ? "text-destructive" : "";

@@ -1,5 +1,6 @@
 package com.all4land.seoulsatellitearchive.collect;
 
+import com.all4land.seoulsatellitearchive.archive.ArchiveJobService;
 import com.all4land.seoulsatellitearchive.archive.ArchiveService;
 import com.all4land.seoulsatellitearchive.collect.ItemMapper.Mapped;
 import com.all4land.seoulsatellitearchive.collect.dto.CollectRunResponse;
@@ -64,6 +65,7 @@ public class CollectService {
     private final CollectSarRuleRepository collectSarRuleRepository;
     private final ImageService imageService;
     private final ArchiveService archiveService;
+    private final ArchiveJobService archiveJobService;
     private final StacProviderClient stacProviderClient;
     private final CmrProviderClient cmrProviderClient;
     private final Validator validator;
@@ -307,19 +309,30 @@ public class CollectService {
             case UNCHANGED -> progress.unchanged++;
         }
         if (context.autoArchive()) {
-            archive(saved);
+            archive(context, saved);
         }
     }
 
-    // 영상 메타데이터와 따로 커밋한다. 아카이빙 요청이 실패해도 저장한 영상 메타데이터는 남는다
-    private void archive(Saved saved) {
+    // 영상 메타데이터와 따로 커밋한다. 아카이빙 요청이 실패해도 저장한 영상 메타데이터는 남는다.
+    // 대기열에 넣은 영상의 파일은 이 실행의 자동 작업에 함께 잇는다
+    private void archive(RunContext context, Saved saved) {
         try {
-            switch (saved.result()) {
-                // 출처 파일은 그대로이므로 받은 파일은 두고, 새 규칙으로 목록에 생긴 파일만 넣는다
-                case INSERTED, RECONVERTED -> archiveService.enqueue(saved.imageId());
-                case UPDATED -> archiveService.refresh(saved.imageId());
-                case UNCHANGED -> {}
-            }
+            transactionTemplate.executeWithoutResult(status -> {
+                boolean queued =
+                        switch (saved.result()) {
+                            case INSERTED -> archiveService.enqueue(saved.imageId()) > 0;
+                            case UPDATED -> {
+                                archiveService.refresh(saved.imageId());
+                                yield true;
+                            }
+                            // 출처 파일은 그대로이므로 받은 파일은 두고, 새 규칙으로 목록에 생긴 파일만 넣는다
+                            case RECONVERTED -> archiveService.enqueue(saved.imageId()) > 0;
+                            case UNCHANGED -> false;
+                        };
+                if (queued) {
+                    archiveJobService.addCollected(context.runId(), context.collectionId(), saved.imageId());
+                }
+            });
         } catch (RuntimeException e) {
             log.warn("아카이빙 요청 실패 imageId={}", saved.imageId(), e);
         }

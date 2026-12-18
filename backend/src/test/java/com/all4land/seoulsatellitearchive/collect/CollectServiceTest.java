@@ -74,6 +74,7 @@ class CollectServiceTest {
     @AfterEach
     void tearDown() {
         jdbc.update("UPDATE collect_target SET auto_archive = FALSE, update_existing = FALSE");
+        jdbc.update("DELETE FROM archive_job WHERE kind = 'AUTO'");
         jdbc.update("DELETE FROM satellite_image WHERE collect_target_id = ?", targetId);
         jdbc.update("DELETE FROM collect_run WHERE target_id = ?", targetId);
         for (Long created : createdTargetIds) {
@@ -126,13 +127,19 @@ class CollectServiceTest {
                 .when(cmrClient)
                 .search(any(), any(), any(), any(), any(), any());
 
-        runOneOff();
+        CollectRun run = runOneOff();
 
         assertThat(jdbc.queryForList("SELECT archive_path FROM archive_file", String.class))
                 .anyMatch(path -> path.endsWith("/B05_nir08.tif"))
                 .allMatch(path -> path.startsWith("HLS/L30/52SCG/"));
         assertThat(count("SELECT count(*) FROM archive_file WHERE status <> 'QUEUED'"))
                 .isZero();
+        // 실행 하나에 자동 작업 하나, 넣은 파일이 모두 이어진다
+        assertThat(count("""
+                        SELECT count(*) FROM archive_job j JOIN archive_job_file jf ON jf.job_id = j.job_id
+                        WHERE j.kind = 'AUTO' AND j.collect_run_id = ?
+                          AND j.collection_id = (SELECT collection_id FROM collect_target WHERE target_id = ?)
+                        """, run.getId(), targetId)).isEqualTo(count("SELECT count(*) FROM archive_file"));
     }
 
     // 출처가 갱신한 영상은 받은 파일과 실패한 파일을 다시 받는다
@@ -151,8 +158,14 @@ class CollectServiceTest {
         ((ObjectNode) changed.get(0).path("properties")).put("updated", "2026-11-01T00:00:00Z");
         stubSearch(changed);
 
-        runOneOff();
+        CollectRun rerun = runOneOff();
 
+        // 두 번째 실행의 자동 작업에는 출처가 바꾼 영상만 이어진다
+        assertThat(count("""
+                        SELECT count(DISTINCT f.image_id) FROM archive_job j
+                        JOIN archive_job_file jf ON jf.job_id = j.job_id JOIN image_file f ON f.file_id = jf.file_id
+                        WHERE j.collect_run_id = ?
+                        """, rerun.getId())).isEqualTo(1);
         assertThat(count("""
                         SELECT count(*) FROM archive_file a JOIN image_file f ON f.file_id = a.file_id
                         JOIN satellite_image i ON i.image_id = f.image_id

@@ -98,6 +98,18 @@ function bboxText(bbox: ImageSearchParams["bbox"]): string | undefined {
     return `경도 ${west} ~ ${east}, 위도 ${south} ~ ${north}`;
 }
 
+// 요청 작업은 검색 조건, 자동 작업은 어느 수집에서 넣었는지. 수집 대상을 지웠으면 실행 번호가 없다
+export function jobDescription(job: ArchiveJob): string {
+    if (job.kind === "REQUEST") {
+        return conditionSummary(job.filter ?? {});
+    }
+    if (!job.collectionTitle) {
+        return "자동 아카이빙";
+    }
+    const run = job.collectRunId === null ? "" : ` #${job.collectRunId}`;
+    return `자동 아카이빙 · ${job.collectionTitle} 수집${run}`;
+}
+
 export function jobTotal(job: ArchiveJob): number {
     return job.queued + job.archiving + job.archived + job.failed;
 }
