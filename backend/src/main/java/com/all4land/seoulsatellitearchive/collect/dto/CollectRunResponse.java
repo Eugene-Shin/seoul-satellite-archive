@@ -22,6 +22,10 @@ public record CollectRunResponse(
         int found,
         int inserted,
         int updated,
+
+        @Schema(description = "이미 저장돼 있고 내용도 같아서 고치지 않은 영상 수")
+        int unchanged,
+
         int skipped,
         @Schema(description = "실패했을 때만 값이 있다") String failureReason,
         Instant createdAt,
@@ -44,6 +48,7 @@ public record CollectRunResponse(
                 run.getFound(),
                 run.getInserted(),
                 run.getUpdated(),
+                run.getUnchanged(),
                 run.getSkipped(),
                 run.getFailureReason(),
                 run.getCreatedAt(),

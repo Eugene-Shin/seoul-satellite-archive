@@ -49,6 +49,8 @@ public class CollectRun {
 
     private int updated;
 
+    private int unchanged;
+
     private int skipped;
 
     private String failureReason;
@@ -86,13 +88,15 @@ public class CollectRun {
         this.heartbeatAt = startedAt;
     }
 
-    public void succeed(int found, int inserted, int updated, List<CollectRunSkip> skips, Instant finishedAt) {
-        finish(CollectRunStatus.SUCCEEDED, found, inserted, updated, skips, finishedAt);
+    public void succeed(
+            int found, int inserted, int updated, int unchanged, List<CollectRunSkip> skips, Instant finishedAt) {
+        finish(CollectRunStatus.SUCCEEDED, found, inserted, updated, unchanged, skips, finishedAt);
     }
 
     // 취소·실패 전까지 저장한 영상은 남으므로 건수도 남긴다
-    public void cancel(int found, int inserted, int updated, List<CollectRunSkip> skips, Instant finishedAt) {
-        finish(CollectRunStatus.CANCELED, found, inserted, updated, skips, finishedAt);
+    public void cancel(
+            int found, int inserted, int updated, int unchanged, List<CollectRunSkip> skips, Instant finishedAt) {
+        finish(CollectRunStatus.CANCELED, found, inserted, updated, unchanged, skips, finishedAt);
     }
 
     public void fail(
@@ -100,9 +104,10 @@ public class CollectRun {
             int found,
             int inserted,
             int updated,
+            int unchanged,
             List<CollectRunSkip> skips,
             Instant finishedAt) {
-        finish(CollectRunStatus.FAILED, found, inserted, updated, skips, finishedAt);
+        finish(CollectRunStatus.FAILED, found, inserted, updated, unchanged, skips, finishedAt);
         this.failureReason = failureReason;
     }
 
@@ -111,12 +116,14 @@ public class CollectRun {
             int found,
             int inserted,
             int updated,
+            int unchanged,
             List<CollectRunSkip> skips,
             Instant finishedAt) {
         this.status = status;
         this.found = found;
         this.inserted = inserted;
         this.updated = updated;
+        this.unchanged = unchanged;
         this.skipped = skips.size();
         this.skips.addAll(skips);
         this.finishedAt = finishedAt;

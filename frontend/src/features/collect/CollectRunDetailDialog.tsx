@@ -52,8 +52,8 @@ function RunDetail({ run }: { run: CollectRun }) {
         ["상태", runStatusText(run)],
         ["조회 구간", runWindowText(run)],
         [
-            "발견 / 추가 / 갱신 / 건너뜀",
-            `${run.found} / ${run.inserted} / ${run.updated} / ${run.skipped}`,
+            "발견 / 추가 / 갱신 / 변경 없음 / 건너뜀",
+            `${run.found} / ${run.inserted} / ${run.updated} / ${run.unchanged} / ${run.skipped}`,
         ],
         ["등록 시각", timeText(run.createdAt)],
         ["시작 시각", timeText(run.startedAt)],

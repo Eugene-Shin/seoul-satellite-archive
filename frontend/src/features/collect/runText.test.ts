@@ -19,6 +19,7 @@ function run(changes: Partial<CollectRun>): CollectRun {
         found: 3,
         inserted: 2,
         updated: 0,
+        unchanged: 0,
         skipped: 1,
         failureReason: null,
         createdAt: "2026-11-17T00:00:00Z",
@@ -65,7 +66,7 @@ describe("finishedMessage", () => {
     it("결과에 따라 건수나 실패 사유를 알린다", () => {
         expect(finishedMessage(run({}))).toEqual({
             title: "Sentinel-2 Collection 1 Level-2A 수집이 끝났습니다",
-            description: "2건 추가, 0건 갱신, 1건 건너뜀",
+            description: "2건 추가, 0건 갱신, 0건 변경 없음, 1건 건너뜀",
         });
         expect(
             finishedMessage(

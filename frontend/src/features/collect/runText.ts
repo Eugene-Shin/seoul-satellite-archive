@@ -60,7 +60,7 @@ export function finishedMessage(run: CollectRun): {
         case "SUCCEEDED":
             return {
                 title: `${run.collectionTitle} 수집이 끝났습니다`,
-                description: `${run.inserted}건 추가, ${run.updated}건 갱신, ${run.skipped}건 건너뜀`,
+                description: `${run.inserted}건 추가, ${run.updated}건 갱신, ${run.unchanged}건 변경 없음, ${run.skipped}건 건너뜀`,
             };
         case "FAILED":
             return {

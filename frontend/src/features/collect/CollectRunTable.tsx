@@ -52,7 +52,7 @@ export function CollectRunTable() {
                             <th className={HEADER_CELL}>상태</th>
                             <th className={HEADER_CELL}>조회 구간</th>
                             <th className={HEADER_CELL}>
-                                발견 / 추가 / 갱신 / 건너뜀
+                                발견 / 추가 / 갱신 / 변경 없음 / 건너뜀
                             </th>
                             <th className={HEADER_CELL}>종료 시각</th>
                             <th
@@ -101,7 +101,7 @@ type CollectRunRowProps = {
 function CollectRunRow({ run, onDetail }: CollectRunRowProps) {
     const cancel = useCancelCollectRun(run.runId);
     const title = run.collectionTitle;
-    const counts = `${run.found} / ${run.inserted} / ${run.updated} / ${run.skipped}`;
+    const counts = `${run.found} / ${run.inserted} / ${run.updated} / ${run.unchanged} / ${run.skipped}`;
     const finishedAt = run.finishedAt ? formatKstDateTime(run.finishedAt) : "-";
     const cancelable = isActive(run.status) && run.cancelRequestedAt === null;
 

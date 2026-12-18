@@ -36,6 +36,7 @@ export const collectRunSchema = z.object({
     found: z.number(),
     inserted: z.number(),
     updated: z.number(),
+    unchanged: z.number(),
     skipped: z.number(),
     failureReason: z.string().nullable(),
     createdAt: z.iso.datetime(),

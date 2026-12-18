@@ -197,7 +197,9 @@ class CollectServiceTest {
     void rerunSkipsUnchangedAndUpdatesChanged() throws IOException {
         stubSearch(items());
         runOneOff();
-        assertThat(runOneOff().getUpdated()).isZero();
+        CollectRun rerun = runOneOff();
+        assertThat(rerun.getUpdated()).isZero();
+        assertThat(rerun.getUnchanged()).isEqualTo(rerun.getFound());
 
         List<JsonNode> changed = items();
         ((ObjectNode) changed.get(0).path("properties")).put("updated", "2026-11-01T00:00:00Z");
@@ -207,6 +209,7 @@ class CollectServiceTest {
 
         assertThat(run.getInserted()).isZero();
         assertThat(run.getUpdated()).isEqualTo(1);
+        assertThat(run.getUnchanged()).isEqualTo(run.getFound() - 1);
         assertThat(count("SELECT count(*) FROM satellite_image WHERE source_updated_at = '2026-11-01T00:00:00Z'"))
                 .isEqualTo(1);
     }

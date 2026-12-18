@@ -101,6 +101,7 @@ public class CollectService {
         int found;
         int inserted;
         int updated;
+        int unchanged;
         final List<CollectRunSkip> skips = new ArrayList<>();
         // 취소 요청을 보고 남은 영상을 처리하지 않았다
         boolean stopped;
@@ -265,6 +266,7 @@ public class CollectService {
                             progress.found,
                             progress.inserted,
                             progress.updated,
+                            progress.unchanged,
                             progress.skips,
                             clock.instant()));
         }
@@ -297,7 +299,7 @@ public class CollectService {
         switch (saved.result()) {
             case INSERTED -> progress.inserted++;
             case UPDATED -> progress.updated++;
-            case UNCHANGED -> {}
+            case UNCHANGED -> progress.unchanged++;
         }
         if (context.autoArchive()) {
             archive(saved);
@@ -319,9 +321,21 @@ public class CollectService {
 
     private void finish(CollectRun run, boolean canceled, RunProgress progress) {
         if (canceled) {
-            run.cancel(progress.found, progress.inserted, progress.updated, progress.skips, clock.instant());
+            run.cancel(
+                    progress.found,
+                    progress.inserted,
+                    progress.updated,
+                    progress.unchanged,
+                    progress.skips,
+                    clock.instant());
         } else {
-            run.succeed(progress.found, progress.inserted, progress.updated, progress.skips, clock.instant());
+            run.succeed(
+                    progress.found,
+                    progress.inserted,
+                    progress.updated,
+                    progress.unchanged,
+                    progress.skips,
+                    clock.instant());
         }
     }
 
