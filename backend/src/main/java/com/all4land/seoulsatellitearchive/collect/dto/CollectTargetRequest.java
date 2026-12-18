@@ -30,5 +30,7 @@ public record CollectTargetRequest(
         @NotNull @Schema(description = "켜면 출처가 바꾸지 않은 기존 영상의 메타데이터도 수집(정기·단건)할 때마다 지금 규칙으로 다시 만들어 갱신한다", example = "false")
         Boolean updateExisting,
 
-        @NotNull @Schema(description = "켜면 수집(정기·단건)으로 새로 들어오거나 바뀐 영상의 파일을 서버에 내려받는다", example = "false")
+        @NotNull @Schema(
+                description = "켜면 수집(정기·단건)할 때 찾은 영상의 파일을 서버에 내려받는다. 받은 파일은 다시 받지 않고, 출처가 바꾼 영상의 파일은 다시 받는다",
+                example = "false")
         Boolean autoArchive) {}

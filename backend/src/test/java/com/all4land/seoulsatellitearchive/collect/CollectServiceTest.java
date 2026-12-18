@@ -179,6 +179,25 @@ class CollectServiceTest {
                         """)).isPositive();
     }
 
+    // 파일 아카이빙을 켜기 전에 수집한 영상은 출처가 바꾸지 않았어도 다음 수집에서 파일을 넣는다
+    @Test
+    void autoArchiveQueuesFilesOfImagesCollectedBeforeTurningOn() throws IOException {
+        stubSearch(items());
+        runOneOff();
+        assertThat(count("SELECT count(*) FROM archive_file")).isZero();
+        jdbc.update("UPDATE collect_target SET auto_archive = TRUE WHERE target_id = ?", targetId);
+
+        CollectRun run = runOneOff();
+
+        assertThat(run.getUnchanged()).isEqualTo(run.getFound());
+        assertThat(count("""
+                        SELECT count(*) FROM image_file f JOIN satellite_image i ON i.image_id = f.image_id
+                        WHERE i.collect_target_id = ?
+                        """, targetId)).isEqualTo(count("SELECT count(*) FROM archive_file WHERE status = 'QUEUED'"));
+        assertThat(count("SELECT count(*) FROM archive_job WHERE collect_run_id = ?", run.getId()))
+                .isEqualTo(1);
+    }
+
     // 단건 실행의 성공은 다음 조회 시작점이 되지 않는다
     @Test
     void defaultWindowContinuesFromLastScheduledSuccessOnly() throws IOException {

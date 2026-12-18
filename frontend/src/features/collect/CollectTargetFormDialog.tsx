@@ -46,7 +46,7 @@ export const ENABLED_HINT = "일정마다 출처에서 새 영상 정보를 가�
 export const UPDATE_EXISTING_HINT =
     "수집할 때 출처가 바꾸지 않은 기존 영상 정보도 다시 만들어 저장합니다.";
 export const AUTO_ARCHIVE_HINT =
-    "수집(정기 수집, 지금 실행)으로 새로 들어오거나 바뀐 영상의 파일을 서버에 내려받습니다. 이미 수집한 영상은 받지 않습니다.";
+    "수집할 때 찾은 영상의 파일을 서버에 내려받습니다. 받은 파일은 다시 받지 않고, 출처가 바꾼 영상의 파일은 다시 받습니다.";
 
 // 등록할 때는 "new", 수정할 때는 대상, 닫혀 있으면 null
 export type CollectTargetEditing = CollectTarget | "new" | null;

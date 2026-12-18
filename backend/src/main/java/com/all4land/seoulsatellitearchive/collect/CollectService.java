@@ -325,9 +325,8 @@ public class CollectService {
                                 archiveService.refresh(saved.imageId());
                                 yield true;
                             }
-                            // 출처 파일은 그대로이므로 받은 파일은 두고, 새 규칙으로 목록에 생긴 파일만 넣는다
-                            case RECONVERTED -> archiveService.enqueue(saved.imageId()) > 0;
-                            case UNCHANGED -> false;
+                            // 출처가 바꾸지 않은 영상: 대기열에 아직 없는 파일만 넣는다. 파일 아카이빙을 켜기 전에 수집했거나 새 규칙으로 목록에 생긴 파일이다
+                            case RECONVERTED, UNCHANGED -> archiveService.enqueue(saved.imageId()) > 0;
                         };
                 if (queued) {
                     archiveJobService.addCollected(context.runId(), context.collectionId(), saved.imageId());
