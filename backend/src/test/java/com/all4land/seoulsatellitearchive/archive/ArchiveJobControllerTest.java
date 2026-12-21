@@ -1,8 +1,11 @@
 package com.all4land.seoulsatellitearchive.archive;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -114,6 +117,29 @@ class ArchiveJobControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorDetail[0]").value("아카이빙에 실패한 파일이 없습니다."));
         mockMvc.perform(post(BASE + "/-1/retry")).andExpect(status().isNotFound());
+    }
+
+    // 작업에 묶인 파일을 상태와 함께 준다. 실패 사유는 실패한 파일에만 있다
+    @Test
+    void listsFilesOfJobWithStatus() throws Exception {
+        long jobId = createJob("fx-s2-low");
+        jdbc.update("""
+                UPDATE archive_file SET status = 'ARCHIVED', size_bytes = 1, archived_at = now()
+                WHERE file_id = (SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B04.tif')
+                """);
+        jdbc.update("""
+                UPDATE archive_file SET status = 'FAILED', failure_reason = '출처가 502로 응답했습니다.'
+                WHERE file_id = (SELECT file_id FROM image_file WHERE href = 'https://fx.test/s2/B01.tif')
+                """);
+
+        mockMvc.perform(get(BASE + "/" + jobId + "/files"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(5))
+                .andExpect(jsonPath("$.data[?(@.status == 'QUEUED')]", hasSize(3)))
+                .andExpect(jsonPath("$.data[?(@.status == 'ARCHIVED')].failureReason", contains(nullValue())))
+                .andExpect(jsonPath("$.data[?(@.status == 'FAILED')].failureReason", contains("출처가 502로 응답했습니다.")))
+                .andExpect(jsonPath("$.data[0].imageTitle").isNotEmpty());
+        mockMvc.perform(get(BASE + "/-1/files")).andExpect(status().isNotFound());
     }
 
     // 요약·실패 목록·모두 재시도는 작업과 상관없이 대기열 전체를 본다. 어느 작업에도 묶이지 않은 파일

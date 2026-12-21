@@ -1,19 +1,17 @@
 "use client";
 
-import { InfoIcon, RotateCcwIcon } from "lucide-react";
+import { RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import {
     useArchiveSummary,
     useFailedFiles,
-    useRetryArchiveFile,
     useRetryFailedFiles,
 } from "@/features/archive/queries";
-import type { FailedFile } from "@/features/archive/types";
+import { QueueFileRow } from "@/features/archive/QueueFileRow";
+import type { QueueFile } from "@/features/archive/types";
 import { DetailDialog, DetailRows } from "@/shared/components/DetailDialog";
-import { toastError } from "@/shared/components/ErrorMessage";
-import { IconButton } from "@/shared/components/IconButton";
 import { Button } from "@/shared/components/ui/button";
 
 // 요청 작업과 자동 아카이빙을 합친 대기열 전체
@@ -42,7 +40,7 @@ function FailedFileList({
 }) {
     const { data: files } = useFailedFiles(active);
     const retryAll = useRetryFailedFiles();
-    const [detailFile, setDetailFile] = useState<FailedFile | null>(null);
+    const [detailFile, setDetailFile] = useState<QueueFile | null>(null);
     const shown = failed === 0 ? [] : (files ?? []);
     const hasFailed = shown.length > 0;
 
@@ -50,7 +48,6 @@ function FailedFileList({
         retryAll.mutate(undefined, {
             onSuccess: (requeued) =>
                 toast.success(`${requeued}개를 다시 받습니다.`),
-            onError: toastError,
         });
     }
 
@@ -75,7 +72,7 @@ function FailedFileList({
             {hasFailed && (
                 <ul className="flex max-h-40 flex-col gap-1 overflow-auto">
                     {shown.map((file) => (
-                        <FailedFileRow
+                        <QueueFileRow
                             key={file.fileId}
                             file={file}
                             onDetail={() => setDetailFile(file)}
@@ -91,52 +88,11 @@ function FailedFileList({
     );
 }
 
-// 영상 이름 · 저장할 파일 이름은 칸을 넘으면 자르고 전체는 툴팁으로. 사유는 상세 팝업에서
-function FailedFileRow({
-    file,
-    onDetail,
-}: {
-    file: FailedFile;
-    onDetail: () => void;
-}) {
-    const retry = useRetryArchiveFile();
-    const name = `${file.imageTitle} · ${file.fileName}`;
-
-    function requestRetry() {
-        retry.mutate(file.fileId, { onError: toastError });
-    }
-
-    return (
-        <li className="flex items-center gap-2">
-            <span className="min-w-0 truncate" title={name}>
-                {name}
-            </span>
-            <IconButton
-                label={`${name} 상세`}
-                variant="ghost"
-                size="icon-xs"
-                onClick={onDetail}
-            >
-                <InfoIcon />
-            </IconButton>
-            <IconButton
-                label={`${name} 재시도`}
-                variant="ghost"
-                size="icon-xs"
-                disabled={retry.isPending}
-                onClick={requestRetry}
-            >
-                <RotateCcwIcon />
-            </IconButton>
-        </li>
-    );
-}
-
 function FailedFileDetailDialog({
     file,
     onClose,
 }: {
-    file: FailedFile | null;
+    file: QueueFile | null;
     onClose: () => void;
 }) {
     const rows: [string, string][] = file

@@ -3,7 +3,7 @@ package com.all4land.seoulsatellitearchive.archive.swagger;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveJobResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveSummaryResponse;
-import com.all4land.seoulsatellitearchive.archive.dto.FailedFileResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.QueueFileResponse;
 import com.all4land.seoulsatellitearchive.global.paging.SliceRequest;
 import com.all4land.seoulsatellitearchive.global.paging.SliceResponse;
 import com.all4land.seoulsatellitearchive.global.response.ApiResponse;
@@ -89,6 +89,13 @@ public interface ArchiveApi {
     })
     ApiResponse<ArchiveJobResponse> getJob(Long jobId);
 
+    @Operation(summary = "아카이빙 작업의 파일 목록", description = "작업에 묶인 파일을 상태와 함께 전부 준다. 같은 영상의 파일끼리 모여 있다.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "없는 작업")
+    })
+    ApiResponse<List<QueueFileResponse>> getJobFiles(Long jobId);
+
     @Operation(summary = "아카이빙 작업 재시도", description = "작업에 묶인 파일 중 아카이빙에 실패한 파일만 대기열에 다시 넣고, 바뀐 진행률을 준다.")
     @ApiResponses({
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)"),
@@ -107,7 +114,7 @@ public interface ArchiveApi {
     @ApiResponses({
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "정상 (COMMON_200_001)")
     })
-    ApiResponse<List<FailedFileResponse>> getFailedFiles();
+    ApiResponse<List<QueueFileResponse>> getFailedFiles();
 
     @Operation(summary = "실패한 파일 모두 재시도", description = "아카이빙에 실패한 파일을 모두 대기열에 다시 넣고, 되돌린 개수를 준다.")
     @ApiResponses({

@@ -124,14 +124,27 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
     // 실패한 파일 전체. 먼저 넣은 파일이 위로
     @Query("""
             select a.fileId as fileId, i.id as imageId, i.title as imageTitle, a.archivePath as archivePath,
-                   a.failureReason as failureReason
+                   a.status as status, a.failureReason as failureReason
             from ArchiveFile a join a.file f join f.image i
             where a.status = com.all4land.seoulsatellitearchive.archive.ArchiveFileStatus.FAILED
             order by a.createdAt, a.fileId
             """)
-    List<FailedFile> findFailed();
+    List<QueueFile> findFailed();
 
-    interface FailedFile {
+    // 작업에 묶인 파일 전체. 영상끼리 모아 둔다
+    @Query(value = """
+            SELECT a.file_id AS fileId, i.image_id AS imageId, i.title AS imageTitle, a.archive_path AS archivePath,
+                   a.status AS status, a.failure_reason AS failureReason
+            FROM archive_job_file j
+            JOIN archive_file a ON a.file_id = j.file_id
+            JOIN image_file f ON f.file_id = a.file_id
+            JOIN satellite_image i ON i.image_id = f.image_id
+            WHERE j.job_id = :jobId
+            ORDER BY i.image_id, a.file_id
+            """, nativeQuery = true)
+    List<QueueFile> findByJob(Long jobId);
+
+    interface QueueFile {
         Long getFileId();
 
         Long getImageId();
@@ -139,6 +152,8 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
         String getImageTitle();
 
         String getArchivePath();
+
+        ArchiveFileStatus getStatus();
 
         String getFailureReason();
     }

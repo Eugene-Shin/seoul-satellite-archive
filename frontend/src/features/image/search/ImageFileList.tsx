@@ -1,8 +1,9 @@
 "use client";
 
-import { DownloadIcon, RotateCcwIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 
 import { useRetryArchiveFile } from "@/features/archive/queries";
+import { RetryIconButton } from "@/features/archive/RetryIconButton";
 import {
     ARCHIVE_STATUS_NAMES,
     fileSizeText,
@@ -13,8 +14,7 @@ import { useArchiveFiles, useImageDetail } from "@/features/image/queries";
 import { imageFileRoleSchema } from "@/features/image/schemas";
 import type { ArchiveFile, ImageFile } from "@/features/image/types";
 import { apiUrl } from "@/shared/api/client";
-import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
-import { IconButton } from "@/shared/components/IconButton";
+import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import { Button, buttonVariants } from "@/shared/components/ui/button";
 
 export function ImageFileList({ imageId }: { imageId: number }) {
@@ -167,25 +167,16 @@ function ArchiveStatusText({ archive }: { archive: ArchiveFile | undefined }) {
         ? `${status} (${archive.failureReason})`
         : status;
 
-    function requestRetry(fileId: number) {
-        retry.mutate(fileId, { onError: toastError });
-    }
-
     return (
         <>
             <span className="max-w-72 truncate text-destructive" title={failed}>
                 {failed}
             </span>
-            <IconButton
+            <RetryIconButton
                 label="재시도"
-                title="재시도"
-                variant="ghost"
-                size="icon-xs"
-                disabled={retry.isPending}
-                onClick={() => requestRetry(archive.fileId)}
-            >
-                <RotateCcwIcon />
-            </IconButton>
+                pending={retry.isPending}
+                onClick={() => retry.mutate(archive.fileId)}
+            />
         </>
     );
 }

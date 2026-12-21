@@ -1,4 +1,4 @@
-import type { ArchiveJob } from "@/features/archive/types";
+import type { ArchiveJob, QueueFile } from "@/features/archive/types";
 import {
     ORBIT_DIRECTION_NAMES,
     SENSOR_TYPE_NAMES,
@@ -112,6 +112,28 @@ export function jobDescription(job: ArchiveJob): string {
 
 export function jobTotal(job: ArchiveJob): number {
     return job.queued + job.archiving + job.archived + job.failed;
+}
+
+export type JobFileGroups = {
+    images: { imageId: number; title: string }[];
+    failed: QueueFile[];
+    inProgress: QueueFile[];
+    archived: QueueFile[];
+};
+
+// 작업 상세 팝업의 칸: 영상(영상마다 한 번), 실패, 대기·아카이빙 중, 받음
+export function groupJobFiles(files: QueueFile[]): JobFileGroups {
+    const titles = new Map(
+        files.map((file) => [file.imageId, file.imageTitle]),
+    );
+    return {
+        images: [...titles].map(([imageId, title]) => ({ imageId, title })),
+        failed: files.filter((file) => file.status === "FAILED"),
+        inProgress: files.filter(
+            (file) => file.status === "QUEUED" || file.status === "ARCHIVING",
+        ),
+        archived: files.filter((file) => file.status === "ARCHIVED"),
+    };
 }
 
 // 받을 차례이거나 받는 중인 파일이 남은 작업

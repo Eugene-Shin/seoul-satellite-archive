@@ -6,7 +6,7 @@ import com.all4land.seoulsatellitearchive.archive.ArchiveFileRepository.Trash;
 import com.all4land.seoulsatellitearchive.archive.ArchivePaths.Scene;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveSummaryResponse;
-import com.all4land.seoulsatellitearchive.archive.dto.FailedFileResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.QueueFileResponse;
 import com.all4land.seoulsatellitearchive.collection.ImageCollection;
 import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.exception.BusinessException;
@@ -120,9 +120,9 @@ public class ArchiveService {
     }
 
     @Transactional(readOnly = true)
-    public List<FailedFileResponse> failedFiles() {
+    public List<QueueFileResponse> failedFiles() {
         return archiveFileRepository.findFailed().stream()
-                .map(FailedFileResponse::from)
+                .map(QueueFileResponse::from)
                 .toList();
     }
 

@@ -1,6 +1,7 @@
 package com.all4land.seoulsatellitearchive.archive;
 
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveJobResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.QueueFileResponse;
 import com.all4land.seoulsatellitearchive.global.config.ArchiveProperties;
 import com.all4land.seoulsatellitearchive.global.exception.BusinessException;
 import com.all4land.seoulsatellitearchive.global.paging.SliceRequest;
@@ -76,6 +77,15 @@ public class ArchiveJobService {
             throw new BusinessException(CommonErrorCode.CONFLICT, "아카이빙에 실패한 파일이 없습니다.");
         }
         return get(jobId);
+    }
+
+    public List<QueueFileResponse> files(Long jobId) {
+        if (!archiveJobRepository.existsById(jobId)) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        return archiveFileRepository.findByJob(jobId).stream()
+                .map(QueueFileResponse::from)
+                .toList();
     }
 
     public ArchiveJobResponse get(Long jobId) {

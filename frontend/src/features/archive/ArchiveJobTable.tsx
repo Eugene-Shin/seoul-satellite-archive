@@ -1,8 +1,9 @@
 "use client";
 
-import { RotateCcwIcon } from "lucide-react";
-import { useEffect } from "react";
+import { InfoIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
+import { ArchiveJobDetailDialog } from "@/features/archive/ArchiveJobDetailDialog";
 import { ArchiveQueueSummary } from "@/features/archive/ArchiveQueueSummary";
 import {
     isJobActive,
@@ -10,8 +11,9 @@ import {
     jobTotal,
 } from "@/features/archive/archiveText";
 import { useArchiveJobs, useRetryArchiveJob } from "@/features/archive/queries";
+import { RetryIconButton } from "@/features/archive/RetryIconButton";
 import type { ArchiveJob } from "@/features/archive/types";
-import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
+import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
 import { CELL, HEADER_CELL } from "@/shared/components/tableCells";
 import { formatKstDateTime } from "@/shared/utils/date";
@@ -20,7 +22,10 @@ export function ArchiveJobTable() {
     const { data, error, fetchNextPage, hasNextPage, isFetching, refetch } =
         useArchiveJobs();
 
+    const [detailJobId, setDetailJobId] = useState<number | null>(null);
+
     const jobs = data ? data.pages.flatMap((page) => page.content) : [];
+    const detailJob = jobs.find((job) => job.jobId === detailJobId) ?? null;
 
     useEffect(() => {
         if (hasNextPage && !isFetching && !error) {
@@ -50,12 +55,20 @@ export function ArchiveJobTable() {
                     </thead>
                     <tbody>
                         {jobs.map((job) => (
-                            <ArchiveJobRow key={job.jobId} job={job} />
+                            <ArchiveJobRow
+                                key={job.jobId}
+                                job={job}
+                                onDetail={() => setDetailJobId(job.jobId)}
+                            />
                         ))}
                     </tbody>
                 </table>
                 <EmptyNotice jobs={data ? jobs : undefined} />
             </div>
+            <ArchiveJobDetailDialog
+                job={detailJob}
+                onClose={() => setDetailJobId(null)}
+            />
         </div>
     );
 }
@@ -71,7 +84,13 @@ function EmptyNotice({ jobs }: { jobs: ArchiveJob[] | undefined }) {
     );
 }
 
-function ArchiveJobRow({ job }: { job: ArchiveJob }) {
+function ArchiveJobRow({
+    job,
+    onDetail,
+}: {
+    job: ArchiveJob;
+    onDetail: () => void;
+}) {
     const conditions = jobDescription(job);
     const total = jobTotal(job);
     const percent = total === 0 ? 0 : Math.round((job.archived / total) * 100);
@@ -82,9 +101,19 @@ function ArchiveJobRow({ job }: { job: ArchiveJob }) {
         <tr className="border-b">
             <td className={CELL}>{formatKstDateTime(job.createdAt)}</td>
             <td className={CELL}>
-                <span className="block max-w-80 truncate" title={conditions}>
-                    {conditions}
-                </span>
+                <div className="flex items-center gap-1">
+                    <span className="max-w-80 truncate" title={conditions}>
+                        {conditions}
+                    </span>
+                    <IconButton
+                        label="아카이빙 작업 상세"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={onDetail}
+                    >
+                        <InfoIcon />
+                    </IconButton>
+                </div>
             </td>
             <td className={CELL}>{job.images}</td>
             <td className={CELL}>
@@ -115,23 +144,14 @@ function FailedCount({ job }: { job: ArchiveJob }) {
         return 0;
     }
 
-    function requestRetry() {
-        retry.mutate(job.jobId, { onError: toastError });
-    }
-
     return (
         <span className="flex items-center gap-1">
             {job.failed}
-            <IconButton
+            <RetryIconButton
                 label="재시도"
-                title="재시도"
-                variant="ghost"
-                size="icon-xs"
-                disabled={retry.isPending}
-                onClick={requestRetry}
-            >
-                <RotateCcwIcon />
-            </IconButton>
+                pending={retry.isPending}
+                onClick={() => retry.mutate(job.jobId)}
+            />
         </span>
     );
 }

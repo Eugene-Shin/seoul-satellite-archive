@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
     conditionItems,
     conditionSummary,
+    groupJobFiles,
     isJobActive,
     jobDescription,
 } from "@/features/archive/archiveText";
-import type { ArchiveJob } from "@/features/archive/types";
+import type { ArchiveJob, QueueFile } from "@/features/archive/types";
 
 describe("conditionItems", () => {
     it("값이 있는 조건만 검색 조건 탭의 이름으로 보여 준다", () => {
@@ -94,5 +95,39 @@ describe("isJobActive", () => {
     it("대기·받는 중인 파일이 남았을 때만 진행 중이다", () => {
         expect(isJobActive(job)).toBe(false);
         expect(isJobActive({ ...job, archiving: 1 })).toBe(true);
+    });
+});
+
+describe("groupJobFiles", () => {
+    function file(
+        fileId: number,
+        imageId: number,
+        status: QueueFile["status"],
+    ): QueueFile {
+        return {
+            fileId,
+            imageId,
+            imageTitle: `영상 ${imageId}`,
+            fileName: `f${fileId}.tif`,
+            status,
+            failureReason: status === "FAILED" ? "502" : null,
+        };
+    }
+
+    it("영상은 한 번씩, 파일은 실패·대기와 아카이빙 중·받음으로 나눈다", () => {
+        const groups = groupJobFiles([
+            file(1, 10, "ARCHIVED"),
+            file(2, 10, "FAILED"),
+            file(3, 20, "QUEUED"),
+            file(4, 20, "ARCHIVING"),
+        ]);
+
+        expect(groups.images).toEqual([
+            { imageId: 10, title: "영상 10" },
+            { imageId: 20, title: "영상 20" },
+        ]);
+        expect(groups.failed.map((f) => f.fileId)).toEqual([2]);
+        expect(groups.inProgress.map((f) => f.fileId)).toEqual([3, 4]);
+        expect(groups.archived.map((f) => f.fileId)).toEqual([1]);
     });
 });

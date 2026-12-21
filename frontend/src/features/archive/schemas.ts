@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+    archiveStatusSchema,
     orbitDirectionSchema,
     sensorTypeSchema,
 } from "@/features/image/schemas";
@@ -49,10 +50,11 @@ export const archiveSummarySchema = z.object({
     failed: z.number(),
 });
 
-export const failedFileSchema = z.object({
+export const queueFileSchema = z.object({
     fileId: z.number(),
     imageId: z.number(),
     imageTitle: z.string(),
     fileName: z.string(),
-    failureReason: z.string(),
+    status: archiveStatusSchema,
+    failureReason: z.string().nullable(),
 });

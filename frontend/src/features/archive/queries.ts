@@ -7,6 +7,7 @@ import {
 
 import {
     createArchiveJob,
+    fetchArchiveJobFiles,
     fetchArchiveJobs,
     fetchArchiveSummary,
     fetchFailedFiles,
@@ -16,6 +17,7 @@ import {
 } from "@/features/archive/api";
 import { isJobActive } from "@/features/archive/archiveText";
 import type { ImageSearchParams } from "@/features/image/types";
+import { toastError } from "@/shared/components/ErrorMessage";
 
 const JOBS_KEY = ["archive", "jobs"];
 const ACTIVE_POLL_MS = 5000;
@@ -43,6 +45,16 @@ export function useFailedFiles(active: boolean) {
     });
 }
 
+// 작업 상세 팝업이 열린 동안만 받는다. 받는 중인 작업이면 진행에 맞춰 다시 받는다
+export function useArchiveJobFiles(jobId: number | null, active: boolean) {
+    return useQuery({
+        queryKey: ["archive", "job-files", jobId],
+        queryFn: ({ signal }) => fetchArchiveJobFiles(jobId ?? 0, signal),
+        enabled: jobId !== null,
+        refetchInterval: active ? ACTIVE_POLL_MS : false,
+    });
+}
+
 // 대기열을 바꾼 뒤(요청, 재시도) 작업 표·요약·실패 목록과 영상 상세의 파일별 상태를 다시 받는다.
 // 새 상태를 받을 때까지 요청 중으로 둬서 버튼을 두 번 누르지 않게 한다
 function useRefreshArchiveState() {
@@ -57,12 +69,14 @@ function useRefreshArchiveState() {
         ]);
 }
 
+// 재시도가 거절되면(이미 다른 요청이 되돌림 등) 쓰는 곳마다 처리하지 않고 여기서 알린다
 export function useRetryArchiveFile() {
     const refresh = useRefreshArchiveState();
 
     return useMutation({
         mutationFn: retryArchiveFile,
         onSuccess: refresh,
+        onError: toastError,
     });
 }
 
@@ -72,6 +86,7 @@ export function useRetryArchiveJob() {
     return useMutation({
         mutationFn: retryArchiveJob,
         onSuccess: refresh,
+        onError: toastError,
     });
 }
 
@@ -81,6 +96,7 @@ export function useRetryFailedFiles() {
     return useMutation({
         mutationFn: retryFailedFiles,
         onSuccess: refresh,
+        onError: toastError,
     });
 }
 

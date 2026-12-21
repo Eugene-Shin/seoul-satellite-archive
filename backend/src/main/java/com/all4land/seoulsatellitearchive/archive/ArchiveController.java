@@ -4,7 +4,7 @@ import com.all4land.seoulsatellitearchive.archive.ArchiveService.Stored;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveJobResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveSummaryResponse;
-import com.all4land.seoulsatellitearchive.archive.dto.FailedFileResponse;
+import com.all4land.seoulsatellitearchive.archive.dto.QueueFileResponse;
 import com.all4land.seoulsatellitearchive.archive.swagger.ArchiveApi;
 import com.all4land.seoulsatellitearchive.global.paging.SliceRequest;
 import com.all4land.seoulsatellitearchive.global.paging.SliceResponse;
@@ -98,6 +98,12 @@ public class ArchiveController implements ArchiveApi {
     }
 
     @Override
+    @GetMapping("/archive-jobs/{jobId}/files")
+    public ApiResponse<List<QueueFileResponse>> getJobFiles(@PathVariable Long jobId) {
+        return ApiResponse.success(CommonSuccessCode.OK, archiveJobService.files(jobId));
+    }
+
+    @Override
     @PostMapping("/archive-jobs/{jobId}/retry")
     public ApiResponse<ArchiveJobResponse> retryJob(@PathVariable Long jobId) {
         return ApiResponse.success(CommonSuccessCode.OK, archiveJobService.retry(jobId));
@@ -111,7 +117,7 @@ public class ArchiveController implements ArchiveApi {
 
     @Override
     @GetMapping("/archive-files/failed")
-    public ApiResponse<List<FailedFileResponse>> getFailedFiles() {
+    public ApiResponse<List<QueueFileResponse>> getFailedFiles() {
         return ApiResponse.success(CommonSuccessCode.OK, archiveService.failedFiles());
     }
 

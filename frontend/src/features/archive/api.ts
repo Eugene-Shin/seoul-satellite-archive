@@ -4,7 +4,7 @@ import {
     archiveJobPageSchema,
     archiveJobSchema,
     archiveSummarySchema,
-    failedFileSchema,
+    queueFileSchema,
 } from "@/features/archive/schemas";
 import type { ImageSearchParams } from "@/features/image/types";
 import { apiGet, apiPost, apiSend } from "@/shared/api/client";
@@ -42,7 +42,17 @@ export function fetchArchiveSummary(signal?: AbortSignal) {
 }
 
 export function fetchFailedFiles(signal?: AbortSignal) {
-    return apiGet(`${FILES}/failed`, z.array(failedFileSchema), {}, signal);
+    return apiGet(`${FILES}/failed`, z.array(queueFileSchema), {}, signal);
+}
+
+// 같은 영상의 파일끼리 모여서 온다
+export function fetchArchiveJobFiles(jobId: number, signal?: AbortSignal) {
+    return apiGet(
+        `${JOBS}/${jobId}/files`,
+        z.array(queueFileSchema),
+        {},
+        signal,
+    );
 }
 
 // 되돌린 파일 수를 받는다
