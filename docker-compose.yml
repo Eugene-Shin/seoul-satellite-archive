@@ -31,6 +31,8 @@ services:
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       ARCHIVE_ROOT: /archive
       PROVIDER_NASA_CMR_TOKEN: ${PROVIDER_NASA_CMR_TOKEN:-}
+      PROVIDER_USGS_USERNAME: ${PROVIDER_USGS_USERNAME:-}
+      PROVIDER_USGS_TOKEN: ${PROVIDER_USGS_TOKEN:-}
     ports:
       - "8080:8080"
     volumes:

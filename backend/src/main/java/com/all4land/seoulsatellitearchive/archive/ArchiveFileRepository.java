@@ -69,6 +69,27 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
         List<ArchiveEntry> getEntries();
     }
 
+    // USGS M2M에서 파일이 속한 영상을 찾는 값. entityId는 Landsat STAC의 영상 번호(LC91150342026344LGN00),
+    // dataset은 컬렉션·위성의 M2M 데이터셋(정해 두지 않았으면 null)
+    @Query(value = """
+            SELECT i.satellite AS satellite,
+                   i.raw_metadata -> 'properties' ->> 'landsat:scene_id' AS entityId,
+                   d.dataset AS dataset
+            FROM image_file f
+            JOIN satellite_image i ON i.image_id = f.image_id
+            LEFT JOIN collection_m2m_dataset d ON d.collection_id = i.collection_id AND d.satellite = i.satellite
+            WHERE f.file_id = :fileId
+            """, nativeQuery = true)
+    Optional<M2mScene> findM2mScene(Long fileId);
+
+    interface M2mScene {
+        String getSatellite();
+
+        String getEntityId();
+
+        String getDataset();
+    }
+
     // 받은 파일과 실패한 파일을 다시 받게 한다. 받는 중이거나 이미 대기 중인 파일은 그대로 둔다
     @Modifying(clearAutomatically = true)
     @Query("""

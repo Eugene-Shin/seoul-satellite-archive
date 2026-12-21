@@ -4,6 +4,7 @@ import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Downloaded;
 import com.all4land.seoulsatellitearchive.archive.ArchiveDownloader.Source;
 import com.all4land.seoulsatellitearchive.archive.ArchiveFileRepository.Trash;
 import com.all4land.seoulsatellitearchive.archive.ArchivePaths.Scene;
+import com.all4land.seoulsatellitearchive.archive.DownloadAccess.SourceFile;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveFileResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.ArchiveSummaryResponse;
 import com.all4land.seoulsatellitearchive.archive.dto.QueueFileResponse;
@@ -59,12 +60,12 @@ public class ArchiveService {
     private final ImageFileRepository imageFileRepository;
     private final ImageSarRepository imageSarRepository;
     private final ArchiveDownloader downloader;
-    private final ArchiveCredentials credentials;
+    private final List<DownloadAccess> accesses;
     private final ArchiveProperties properties;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
-    private record Claim(Long fileId, Source source, String archivePath, String etag) {}
+    private record Claim(Long fileId, SourceFile file, String archivePath, String etag) {}
 
     // 이 서버가 지금 받는 파일. 하트비트 스레드가 읽는다
     private volatile Long current;
@@ -248,7 +249,8 @@ public class ArchiveService {
                 .lockNextQueued()
                 .map(file -> {
                     file.start(clock.instant());
-                    return new Claim(file.getFileId(), source(file.getFile()), file.getArchivePath(), file.getEtag());
+                    return new Claim(
+                            file.getFileId(), sourceFile(file.getFile()), file.getArchivePath(), file.getEtag());
                 })
                 .orElse(null));
         if (claim == null) {
@@ -268,7 +270,7 @@ public class ArchiveService {
                 deleteFiles(root, archivePath);
             }
         } catch (RuntimeException e) {
-            log.warn("아카이빙 실패 fileId={} href={}", claim.fileId(), claim.source().href(), e);
+            log.warn("아카이빙 실패 fileId={} href={}", claim.fileId(), claim.file().href(), e);
             boolean rowExists = update(claim.fileId(), file -> file.fail(reason(e)));
             if (!rowExists) {
                 deleteFiles(root, claim.archivePath());
@@ -286,7 +288,8 @@ public class ArchiveService {
         AtomicReference<String> etag = new AtomicReference<>(claim.etag());
         for (int retries = 0; ; retries++) {
             try {
-                return downloader.download(claim.source(), root.resolve(claim.archivePath()), etag.get(), received -> {
+                Source source = access(claim.file().auth()).source(claim.file());
+                return downloader.download(source, root.resolve(claim.archivePath()), etag.get(), received -> {
                     etag.set(received);
                     update(claim.fileId(), file -> file.recordEtag(received));
                 });
@@ -380,11 +383,18 @@ public class ArchiveService {
     }
 
     // 받는 동안은 트랜잭션 밖이라 제공 기관 값을 미리 꺼내 둔다
-    private Source source(ImageFile file) {
+    private static SourceFile sourceFile(ImageFile file) {
         Provider provider = file.getImage().getCollection().getProvider();
-        String code = provider.getCode();
-        DownloadAuth auth = provider.getDownloadAuth();
-        return new Source(file.getHref(), file.getMediaType(), uri -> credentials.token(code, auth, uri));
+        return new SourceFile(
+                file.getId(), provider.getCode(), provider.getDownloadAuth(), file.getHref(), file.getMediaType());
+    }
+
+    // 인증 방식을 맡은 구현이 없으면(CDSE_OAUTH 등 아직 쓰는 출처가 없는 방식) 받지 않는다
+    private DownloadAccess access(DownloadAuth auth) {
+        return accesses.stream()
+                .filter(access -> access.supports().contains(auth))
+                .findFirst()
+                .orElseThrow(() -> new ArchiveDownloadException("지원하지 않는 인증 방식입니다(" + auth + ")."));
     }
 
     private Scene scene(SatelliteImage image) {
