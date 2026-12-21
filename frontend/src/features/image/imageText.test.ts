@@ -4,6 +4,8 @@ import {
     cloudCoverText,
     collectionOptionLabel,
     creditText,
+    entryExtensionSummary,
+    entryTree,
     fileSizeText,
     imageFileDetailText,
     isArchiveActive,
@@ -20,6 +22,54 @@ describe("fileSizeText", () => {
         expect(fileSizeText(512)).toBe("512 B");
         expect(fileSizeText(1536)).toBe("1.5 KB");
         expect(fileSizeText(1.2 * 1024 ** 3)).toBe("1.2 GB");
+    });
+});
+
+describe("entryExtensionSummary", () => {
+    it("확장자별 개수를 많은 순, 같으면 이름 순으로 보여준다", () => {
+        const entries = [
+            "S1A.SAFE/annotation/iw1.xml",
+            "S1A.SAFE/annotation/iw2.xml",
+            "S1A.SAFE/measurement/iw1.TIFF",
+            "S1A.SAFE/support/s1.xsd",
+            "S1A.SAFE/manifest.safe",
+            "S1A.SAFE/README",
+        ].map((path) => ({ path, size: 1 }));
+
+        expect(entryExtensionSummary(entries)).toBe(
+            "xml 2 · safe 1 · tiff 1 · xsd 1 · 확장자 없음 1",
+        );
+    });
+});
+
+describe("entryTree", () => {
+    it("경로를 폴더 트리로 만들고 폴더에 아래 파일 수·크기를 합친다. 폴더 먼저, 이름 순", () => {
+        const tree = entryTree([
+            { path: "S.SAFE/manifest.safe", size: 1 },
+            { path: "S.SAFE/measurement/b.tiff", size: 20 },
+            { path: "S.SAFE/measurement/a.tiff", size: 10 },
+            { path: "S.SAFE/annotation/a.xml", size: 2 },
+        ]);
+
+        expect(tree).toHaveLength(1);
+        const [safe] = tree;
+        expect(safe).toMatchObject({
+            name: "S.SAFE",
+            folder: true,
+            fileCount: 4,
+            size: 33,
+        });
+        expect(safe.children.map((node) => node.name)).toEqual([
+            "annotation",
+            "measurement",
+            "manifest.safe",
+        ]);
+        const measurement = safe.children[1];
+        expect(measurement).toMatchObject({ fileCount: 2, size: 30 });
+        expect(measurement.children.map((node) => node.name)).toEqual([
+            "a.tiff",
+            "b.tiff",
+        ]);
     });
 });
 

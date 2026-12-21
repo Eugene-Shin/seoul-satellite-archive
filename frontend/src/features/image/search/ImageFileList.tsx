@@ -12,6 +12,7 @@ import {
 } from "@/features/image/imageText";
 import { useArchiveFiles, useImageDetail } from "@/features/image/queries";
 import { imageFileRoleSchema } from "@/features/image/schemas";
+import { ArchiveEntryList } from "@/features/image/search/ArchiveEntryList";
 import type { ArchiveFile, ImageFile } from "@/features/image/types";
 import { apiUrl } from "@/shared/api/client";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
@@ -144,10 +145,18 @@ function FileRow({
         .join(" · ");
 
     return (
-        <li className="flex flex-wrap items-center gap-x-2">
-            <FileLink file={file} archived={archive?.status === "ARCHIVED"} />
-            {detail && <span className="text-muted-foreground">{detail}</span>}
-            <ArchiveStatusText archive={archive} />
+        <li className="flex flex-col">
+            <div className="flex flex-wrap items-center gap-x-2">
+                <FileLink
+                    file={file}
+                    archived={archive?.status === "ARCHIVED"}
+                />
+                {detail && (
+                    <span className="text-muted-foreground">{detail}</span>
+                )}
+                <ArchiveStatusText archive={archive} />
+            </div>
+            <ArchiveEntryList entries={archive?.entries ?? null} />
         </li>
     );
 }

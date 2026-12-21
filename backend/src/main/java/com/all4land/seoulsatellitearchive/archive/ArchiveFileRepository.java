@@ -31,7 +31,7 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
     // 아카이브 행이 없는 파일도 포함한다
     @Query("""
             select f.id as fileId, f.href as href, a.status as status, a.extension as extension, a.sizeBytes as sizeBytes,
-                   a.failureReason as failureReason
+                   a.failureReason as failureReason, a.entries as entries
             from ImageFile f left join ArchiveFile a on a.fileId = f.id
             where f.image.id = :imageId
             order by f.id
@@ -65,6 +65,8 @@ public interface ArchiveFileRepository extends JpaRepository<ArchiveFile, Long> 
         Long getSizeBytes();
 
         String getFailureReason();
+
+        List<ArchiveEntry> getEntries();
     }
 
     // 받은 파일과 실패한 파일을 다시 받게 한다. 받는 중이거나 이미 대기 중인 파일은 그대로 둔다

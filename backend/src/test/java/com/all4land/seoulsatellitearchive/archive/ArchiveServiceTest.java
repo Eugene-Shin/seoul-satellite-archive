@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -212,6 +213,14 @@ class ArchiveServiceTest {
                         "SELECT entries::text FROM archive_file WHERE file_id = ?", String.class, fileId))
                 .isEqualTo("[{\"path\": \"SAFE/manifest.safe\", \"size\": 16},"
                         + " {\"path\": \"SAFE/measurement/iw1-vv.tiff\", \"size\": 1000}]");
+        long imageId = jdbc.queryForObject("SELECT image_id FROM image_file WHERE file_id = ?", Long.class, fileId);
+        assertThat(archiveService.files(imageId))
+                .filteredOn(file -> file.fileId().equals(fileId))
+                .singleElement()
+                .extracting(ArchiveFileResponse::entries)
+                .isEqualTo(List.of(
+                        new ArchiveEntry("SAFE/manifest.safe", 16),
+                        new ArchiveEntry("SAFE/measurement/iw1-vv.tiff", 1000)));
     }
 
     // 목차를 못 읽는 zip은 출처 파일이 깨진 것이라 받은 대로 두고 목록만 비운다
@@ -270,8 +279,8 @@ class ArchiveServiceTest {
         assertThat(archiveService.files(imageId))
                 .hasSize(5)
                 .contains(
-                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L, null, true),
-                        new ArchiveFileResponse(b01, null, "tif", null, null, false));
+                        new ArchiveFileResponse(fileId, ArchiveFileStatus.ARCHIVED, "jp2", 16L, null, true, null),
+                        new ArchiveFileResponse(b01, null, "tif", null, null, false, null));
     }
 
     @Test

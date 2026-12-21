@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
 import type {
+    archiveEntrySchema,
     archiveFileSchema,
     archiveStatusSchema,
     collectionSchema,
@@ -40,6 +41,8 @@ export type ImageFile = z.infer<typeof imageFileSchema>;
 export type ArchiveStatus = z.infer<typeof archiveStatusSchema>;
 
 export type ArchiveFile = z.infer<typeof archiveFileSchema>;
+
+export type ArchiveEntry = z.infer<typeof archiveEntrySchema>;
 
 export type MultiPolygon = z.infer<typeof multiPolygonSchema>;
 

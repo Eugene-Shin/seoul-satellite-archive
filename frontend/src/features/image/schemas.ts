@@ -88,6 +88,12 @@ export const archiveStatusSchema = z.enum([
     "FAILED",
 ]);
 
+// 원본 묶음 안의 파일. size는 압축을 푼 크기
+export const archiveEntrySchema = z.object({
+    path: z.string(),
+    size: z.number(),
+});
+
 export const archiveFileSchema = z.object({
     fileId: z.number(),
     status: archiveStatusSchema.nullable(),
@@ -95,6 +101,7 @@ export const archiveFileSchema = z.object({
     sizeBytes: z.number().nullable(),
     failureReason: z.string().nullable(),
     mainBand: z.boolean(),
+    entries: z.array(archiveEntrySchema).nullable(),
 });
 
 export const multiPolygonSchema = z.object({

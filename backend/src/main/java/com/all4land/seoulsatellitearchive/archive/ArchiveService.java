@@ -153,7 +153,8 @@ public class ArchiveService {
                             extension.isEmpty() ? null : extension,
                             file.getSizeBytes(),
                             file.getFailureReason(),
-                            mainBands.contains(file.getFileId()));
+                            mainBands.contains(file.getFileId()),
+                            file.getEntries());
                 })
                 .toList();
     }
