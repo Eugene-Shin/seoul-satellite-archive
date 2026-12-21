@@ -13,12 +13,14 @@ import {
 import {
     createImage,
     deleteImage,
+    fetchArchiveFiles,
     fetchCollections,
     fetchFilterOptions,
     fetchImageDetail,
     searchImages,
     updateImage,
 } from "@/features/image/api";
+import { isArchiveActive } from "@/features/image/imageText";
 import type { ImageSearchParams } from "@/features/image/types";
 
 const FILTER_OPTIONS_STALE_TIME = 5 * 60 * 1000;
@@ -82,6 +84,21 @@ export function useImageDetail(imageId: number) {
     });
 }
 
+const ARCHIVE_POLL_MS = 10_000;
+
+// 대기 중·아카이빙 중인 파일이 있는 동안만 다시 받는다
+export function useArchiveFiles(imageId: number) {
+    return useQuery({
+        queryKey: ["image", "archive-files", imageId],
+        queryFn: ({ signal }) => fetchArchiveFiles(imageId, signal),
+        refetchInterval: (query) =>
+            query.state.data?.some((file) => isArchiveActive(file.status))
+                ? ARCHIVE_POLL_MS
+                : false,
+    });
+}
+
+// 새 상태(대기 중)를 받을 때까지 요청 중으로 둬서 버튼을 두 번 누르지 않게 한다
 // 쓰기 뒤 검색 결과·관리 목록·선택지·상세를 모두 다시 받게 한다
 function useInvalidateImages() {
     const queryClient = useQueryClient();

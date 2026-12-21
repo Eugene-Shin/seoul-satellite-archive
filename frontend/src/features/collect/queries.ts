@@ -23,7 +23,11 @@ import {
     toRequest,
 } from "@/features/collect/collectTargetFormValues";
 import { isActive } from "@/features/collect/runText";
-import type { CollectRunPage, CollectTarget } from "@/features/collect/types";
+import type {
+    CollectRunPage,
+    CollectTarget,
+    CollectTargetRequest,
+} from "@/features/collect/types";
 
 const TARGETS_KEY = ["collect", "targets"];
 
@@ -63,16 +67,18 @@ export function useSaveCollectTarget(target: CollectTarget | null) {
     });
 }
 
+// 목록을 다시 받을 때까지 요청 중으로 둔다. 그 전에 다른 칸을 바꾸면 옛 값으로 채워 보내기 때문이다
 export function useToggleCollectTarget(target: CollectTarget) {
-    const invalidateTargets = useInvalidateTargets();
+    const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: (enabled: boolean) =>
+        mutationFn: (changes: Partial<CollectTargetRequest>) =>
             updateCollectTarget(
                 target.targetId,
-                requestFromTarget(target, { enabled }),
+                requestFromTarget(target, changes),
             ),
-        onSuccess: invalidateTargets,
+        onSuccess: () =>
+            queryClient.invalidateQueries({ queryKey: TARGETS_KEY }),
     });
 }
 

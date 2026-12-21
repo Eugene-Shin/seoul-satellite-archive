@@ -159,10 +159,6 @@ export function ImageSearch() {
         );
     }
 
-    if (options.satellites.length === 0) {
-        return <p className="area-panel p-4">등록된 영상이 없습니다.</p>;
-    }
-
     return (
         <div className="contents">
             <aside className="area-panel relative flex min-h-0 flex-col border-r">

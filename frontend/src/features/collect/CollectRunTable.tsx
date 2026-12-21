@@ -18,11 +18,8 @@ import {
 import type { CollectRun } from "@/features/collect/types";
 import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
+import { CELL, HEADER_CELL, MANAGE_CELL } from "@/shared/components/tableCells";
 import { formatKstDateTime } from "@/shared/utils/date";
-
-const CELL = "px-3 py-2 whitespace-nowrap";
-const HEADER_CELL = `${CELL} text-left font-medium`;
-const MANAGE_CELL = `${CELL} sticky right-0 text-center`;
 
 // 끝난 실행 알림은 팝업을 닫아도 동작하도록 CollectAdminDialog에서 한다
 export function CollectRunTable() {
@@ -55,7 +52,7 @@ export function CollectRunTable() {
                             <th className={HEADER_CELL}>상태</th>
                             <th className={HEADER_CELL}>조회 구간</th>
                             <th className={HEADER_CELL}>
-                                발견 / 추가 / 갱신 / 건너뜀
+                                발견 / 추가 / 갱신 / 변경 없음 / 건너뜀
                             </th>
                             <th className={HEADER_CELL}>종료 시각</th>
                             <th
@@ -104,7 +101,7 @@ type CollectRunRowProps = {
 function CollectRunRow({ run, onDetail }: CollectRunRowProps) {
     const cancel = useCancelCollectRun(run.runId);
     const title = run.collectionTitle;
-    const counts = `${run.found} / ${run.inserted} / ${run.updated} / ${run.skipped}`;
+    const counts = `${run.found} / ${run.inserted} / ${run.updated} / ${run.unchanged} / ${run.skipped}`;
     const finishedAt = run.finishedAt ? formatKstDateTime(run.finishedAt) : "-";
     const cancelable = isActive(run.status) && run.cancelRequestedAt === null;
 

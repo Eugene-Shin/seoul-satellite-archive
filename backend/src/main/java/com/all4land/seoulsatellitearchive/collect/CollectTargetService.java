@@ -59,7 +59,13 @@ public class CollectTargetService {
             throw duplicateCollection();
         }
         CollectTarget target = new CollectTarget(
-                collection, aoi, scheduleCron, Duration.ofDays(request.lookbackDays()), request.enabled());
+                collection,
+                aoi,
+                scheduleCron,
+                Duration.ofDays(request.lookbackDays()),
+                request.enabled(),
+                request.updateExisting(),
+                request.autoArchive());
         // 위 검사와 저장 사이에 다른 요청이 먼저 등록하면 유니크 제약이 막는다
         try {
             return save(target);
@@ -81,7 +87,12 @@ public class CollectTargetService {
                     CommonErrorCode.BAD_REQUEST, "collectionId: 수집 대상의 컬렉션은 바꿀 수 없습니다. 새 수집 대상을 만드세요.");
         }
         target.replaceSettings(
-                aoi(request), scheduleCron(request), Duration.ofDays(request.lookbackDays()), request.enabled());
+                aoi(request),
+                scheduleCron(request),
+                Duration.ofDays(request.lookbackDays()),
+                request.enabled(),
+                request.updateExisting(),
+                request.autoArchive());
         return save(target);
     }
 

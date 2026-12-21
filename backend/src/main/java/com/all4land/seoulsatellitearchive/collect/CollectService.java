@@ -1,5 +1,7 @@
 package com.all4land.seoulsatellitearchive.collect;
 
+import com.all4land.seoulsatellitearchive.archive.ArchiveJobService;
+import com.all4land.seoulsatellitearchive.archive.ArchiveService;
 import com.all4land.seoulsatellitearchive.collect.ItemMapper.Mapped;
 import com.all4land.seoulsatellitearchive.collect.dto.CollectRunResponse;
 import com.all4land.seoulsatellitearchive.collect.dto.CollectRunSearchRequest;
@@ -62,6 +64,8 @@ public class CollectService {
     private final CollectBandRuleRepository collectBandRuleRepository;
     private final CollectSarRuleRepository collectSarRuleRepository;
     private final ImageService imageService;
+    private final ArchiveService archiveService;
+    private final ArchiveJobService archiveJobService;
     private final StacProviderClient stacProviderClient;
     private final CmrProviderClient cmrProviderClient;
     private final Validator validator;
@@ -72,7 +76,10 @@ public class CollectService {
 
     private enum SaveResult {
         INSERTED,
+        // 출처가 바꾼 영상
         UPDATED,
+        // 출처는 바꾸지 않았지만 수집마다 메타데이터 갱신 설정으로 메타데이터를 지금 규칙에 맞춰 다시 저장한 영상
+        RECONVERTED,
         UNCHANGED
     }
 
@@ -89,13 +96,18 @@ public class CollectService {
             Instant windowTo,
             Set<String> commonNames,
             List<CollectBandRule> bandRules,
-            List<CollectSarRule> sarRules) {}
+            List<CollectSarRule> sarRules,
+            boolean updateExisting,
+            boolean autoArchive) {}
+
+    private record Saved(SaveResult result, Long imageId) {}
 
     // 실행 하나의 진행 상황. 검색 클라이언트가 페이지마다 부르는 람다 안에서 바꾸므로 지역 변수 대신 객체에 담는다
     private static final class RunProgress {
         int found;
         int inserted;
         int updated;
+        int unchanged;
         final List<CollectRunSkip> skips = new ArrayList<>();
         // 취소 요청을 보고 남은 영상을 처리하지 않았다
         boolean stopped;
@@ -222,7 +234,9 @@ public class CollectService {
                         .map(BandCommonName::getName)
                         .collect(Collectors.toUnmodifiableSet()),
                 collectBandRuleRepository.findByCollection(collection.getId()),
-                collectSarRuleRepository.findByCollection(collection.getId()));
+                collectSarRuleRepository.findByCollection(collection.getId()),
+                run.isUpdateExisting(),
+                target.isAutoArchive());
     }
 
     // 실행 기록과 영상은 각각 따로 커밋한다. 영상 하나가 실패해도 나머지는 저장되고, 실행이 실패해도 기록이 남는다.
@@ -259,6 +273,7 @@ public class CollectService {
                             progress.found,
                             progress.inserted,
                             progress.updated,
+                            progress.unchanged,
                             progress.skips,
                             clock.instant()));
         }
@@ -279,24 +294,66 @@ public class CollectService {
     }
 
     private void saveCounting(RunContext context, JsonNode item, RunProgress progress) {
+        Saved saved;
         try {
-            switch (transactionTemplate.execute(status -> save(context, item))) {
-                case INSERTED -> progress.inserted++;
-                case UPDATED -> progress.updated++;
-                case UNCHANGED -> {}
-            }
+            saved = transactionTemplate.execute(status -> save(context, item));
         } catch (RuntimeException e) {
             String sourceId = item.path("id").asString("(id 없음)");
             log.warn("영상을 건너뜁니다 runId={} sourceId={}", context.runId(), sourceId, e);
             progress.skips.add(new CollectRunSkip(sourceId, reason(e)));
+            return;
+        }
+        switch (saved.result()) {
+            case INSERTED -> progress.inserted++;
+            case UPDATED, RECONVERTED -> progress.updated++;
+            case UNCHANGED -> progress.unchanged++;
+        }
+        if (context.autoArchive()) {
+            archive(context, saved);
+        }
+    }
+
+    // 영상 메타데이터와 따로 커밋한다. 아카이빙 요청이 실패해도 저장한 영상 메타데이터는 남는다.
+    // 대기열에 넣은 영상의 파일은 이 실행의 자동 작업에 함께 잇는다
+    private void archive(RunContext context, Saved saved) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                boolean queued =
+                        switch (saved.result()) {
+                            case INSERTED -> archiveService.enqueue(saved.imageId()) > 0;
+                            case UPDATED -> {
+                                archiveService.refresh(saved.imageId());
+                                yield true;
+                            }
+                            // 출처가 바꾸지 않은 영상: 대기열에 아직 없는 파일만 넣는다. 파일 아카이빙을 켜기 전에 수집했거나 새 규칙으로 목록에 생긴 파일이다
+                            case RECONVERTED, UNCHANGED -> archiveService.enqueue(saved.imageId()) > 0;
+                        };
+                if (queued) {
+                    archiveJobService.addCollected(context.runId(), context.collectionId(), saved.imageId());
+                }
+            });
+        } catch (RuntimeException e) {
+            log.warn("아카이빙 요청 실패 imageId={}", saved.imageId(), e);
         }
     }
 
     private void finish(CollectRun run, boolean canceled, RunProgress progress) {
         if (canceled) {
-            run.cancel(progress.found, progress.inserted, progress.updated, progress.skips, clock.instant());
+            run.cancel(
+                    progress.found,
+                    progress.inserted,
+                    progress.updated,
+                    progress.unchanged,
+                    progress.skips,
+                    clock.instant());
         } else {
-            run.succeed(progress.found, progress.inserted, progress.updated, progress.skips, clock.instant());
+            run.succeed(
+                    progress.found,
+                    progress.inserted,
+                    progress.updated,
+                    progress.unchanged,
+                    progress.skips,
+                    clock.instant());
         }
     }
 
@@ -310,8 +367,8 @@ public class CollectService {
         }
     }
 
-    // 출처 갱신 일시가 그대로면 바뀐 것이 없다고 보고 건드리지 않는다
-    private SaveResult save(RunContext context, JsonNode item) {
+    // 출처가 바꾸지 않은 기존 영상은 건드리지 않는다. 수집마다 메타데이터 갱신 설정이 켜져 있으면 메타데이터를 지금 규칙으로 다시 저장한다
+    private Saved save(RunContext context, JsonNode item) {
         Mapped mapped = ItemMappers.find(context.collectionCode())
                 .orElseThrow(() -> new IllegalStateException("매퍼가 없는 컬렉션입니다: " + context.collectionCode()))
                 .map(item, context.collectionId());
@@ -320,11 +377,9 @@ public class CollectService {
         MultiPolygon footprint = request.toFootprint();
         Optional<SatelliteImage> existing =
                 satelliteImageRepository.findByCollection_IdAndSourceId(context.collectionId(), request.getSourceId());
-        Instant sourceUpdatedAt = request.getSourceUpdatedAt() == null
-                ? null
-                : request.getSourceUpdatedAt().toInstant();
-        if (existing.isPresent() && Objects.equals(existing.get().getSourceUpdatedAt(), sourceUpdatedAt)) {
-            return SaveResult.UNCHANGED;
+        boolean sourceUnchanged = existing.isPresent() && sourceUnchanged(existing.get(), request);
+        if (sourceUnchanged && !context.updateExisting()) {
+            return new Saved(SaveResult.UNCHANGED, existing.get().getId());
         }
         SatelliteImage image = existing.orElseGet(
                 () -> new SatelliteImage(collectTargetRepository.getReferenceById(context.targetId())));
@@ -332,7 +387,22 @@ public class CollectService {
         satelliteImageRepository.saveAndFlush(image);
         syncFiles(image, completeBands(mapped.files(), context));
         imageService.replaceSar(image, completeSar(request.getSar(), context));
-        return existing.isPresent() ? SaveResult.UPDATED : SaveResult.INSERTED;
+        if (existing.isEmpty()) {
+            return new Saved(SaveResult.INSERTED, image.getId());
+        }
+        return new Saved(sourceUnchanged ? SaveResult.RECONVERTED : SaveResult.UPDATED, image.getId());
+    }
+
+    // 출처 갱신 일시가 같으면 출처가 바꾸지 않은 것이다. 출처가 갱신 일시를 주지 않으면 원본 메타데이터를 통째로 비교한다
+    private static boolean sourceUnchanged(SatelliteImage existing, ImageWriteRequest request) {
+        Instant sourceUpdatedAt = request.getSourceUpdatedAt() == null
+                ? null
+                : request.getSourceUpdatedAt().toInstant();
+        if (existing.getSourceUpdatedAt() == null && sourceUpdatedAt == null) {
+            Map<String, Object> rawMetadata = request.getRawMetadata() == null ? Map.of() : request.getRawMetadata();
+            return existing.getRawMetadata().equals(rawMetadata);
+        }
+        return Objects.equals(existing.getSourceUpdatedAt(), sourceUpdatedAt);
     }
 
     // 출처가 주지 않은 SAR 해상도는 촬영 모드로 SAR 규칙(collect_sar_rule)에서 채운다

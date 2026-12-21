@@ -147,10 +147,8 @@ public class ImageService {
                 .collect(Collectors.toMap(ImageSar::getImageId, Function.identity()));
         Map<Long, ImageResolution> resolutions = imageResolutionRepository.findAllById(imageIds).stream()
                 .collect(Collectors.toMap(ImageResolution::getImageId, Function.identity()));
-        Map<Long, String> thumbnailUrls = imageFileRepository.findThumbnails(imageIds).stream()
-                .collect(Collectors.toMap(ImageFileUrl::getImageId, ImageFileUrl::getHref));
-        Map<Long, String> overlayUrls = imageFileRepository.findOverlays(imageIds).stream()
-                .collect(Collectors.toMap(ImageFileUrl::getImageId, ImageFileUrl::getHref));
+        Map<Long, String> thumbnailUrls = firstUrls(imageFileRepository.findThumbnails(imageIds));
+        Map<Long, String> overlayUrls = firstUrls(imageFileRepository.findOverlays(imageIds));
         return new SliceResponse<>(
                 page.stream()
                         .map(image -> ImageResponse.from(
@@ -161,6 +159,13 @@ public class ImageService {
                                 overlayUrls.get(image.getId())))
                         .toList(),
                 nextCursor);
+    }
+
+    // 영상마다 브라우저가 열 수 있는 썸네일(겹치기는 COG 미리보기) 파일 하나.
+    // 후보는 받은 파일이거나 https 링크인 파일이고, 여러 개면 쿼리가 고른 순서대로 주므로 처음 것을 쓴다
+    private static Map<Long, String> firstUrls(List<ImageFileUrl> files) {
+        return files.stream()
+                .collect(Collectors.toMap(ImageFileUrl::getImageId, ImageFileUrl::url, (first, next) -> first));
     }
 
     public ImageFilterOptionsResponse getFilterOptions() {

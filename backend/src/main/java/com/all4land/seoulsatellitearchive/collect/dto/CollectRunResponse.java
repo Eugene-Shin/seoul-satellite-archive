@@ -19,9 +19,16 @@ public record CollectRunResponse(
         @Schema(description = "워커가 시작하기 전이거나 시작 전에 취소됐으면 null일 수 있다")
         Instant windowTo,
 
+        @Schema(description = "등록할 때 대상의 수집마다 메타데이터 갱신 설정. 실행은 이 값으로 한다")
+        boolean updateExisting,
+
         int found,
         int inserted,
         int updated,
+
+        @Schema(description = "이미 저장돼 있고 내용도 같아서 고치지 않은 영상 수")
+        int unchanged,
+
         int skipped,
         @Schema(description = "실패했을 때만 값이 있다") String failureReason,
         Instant createdAt,
@@ -41,9 +48,11 @@ public record CollectRunResponse(
                 run.getStatus(),
                 run.getWindowFrom(),
                 run.getWindowTo(),
+                run.isUpdateExisting(),
                 run.getFound(),
                 run.getInserted(),
                 run.getUpdated(),
+                run.getUnchanged(),
                 run.getSkipped(),
                 run.getFailureReason(),
                 run.getCreatedAt(),

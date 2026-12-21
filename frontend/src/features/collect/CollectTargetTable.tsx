@@ -5,8 +5,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import {
+    AUTO_ARCHIVE_HINT,
     type CollectTargetEditing,
     CollectTargetFormDialog,
+    ENABLED_HINT,
+    UPDATE_EXISTING_HINT,
 } from "@/features/collect/CollectTargetFormDialog";
 import { DeleteCollectTargetDialog } from "@/features/collect/DeleteCollectTargetDialog";
 import {
@@ -15,16 +18,16 @@ import {
     useToggleCollectTarget,
 } from "@/features/collect/queries";
 import { describeCron } from "@/features/collect/schedule";
-import type { CollectTarget } from "@/features/collect/types";
+import type {
+    CollectTarget,
+    CollectTargetRequest,
+} from "@/features/collect/types";
 import { ErrorMessage, toastError } from "@/shared/components/ErrorMessage";
 import { IconButton } from "@/shared/components/IconButton";
+import { CELL, HEADER_CELL, MANAGE_CELL } from "@/shared/components/tableCells";
 import { Button } from "@/shared/components/ui/button";
 import { Switch } from "@/shared/components/ui/switch";
 import { formatKstDateTime } from "@/shared/utils/date";
-
-const CELL = "px-3 py-2 whitespace-nowrap";
-const HEADER_CELL = `${CELL} text-left font-medium`;
-const MANAGE_CELL = `${CELL} sticky right-0 text-center`;
 
 export function CollectTargetTable() {
     const { data: targets, error, refetch } = useCollectTargets();
@@ -52,7 +55,21 @@ export function CollectTargetTable() {
                             <th className={HEADER_CELL}>일정</th>
                             <th className={HEADER_CELL}>다음 실행</th>
                             <th className={HEADER_CELL}>재조회 기간</th>
-                            <th className={HEADER_CELL}>정기 수집</th>
+                            <th className={HEADER_CELL} title={ENABLED_HINT}>
+                                메타데이터 정기 수집
+                            </th>
+                            <th
+                                className={HEADER_CELL}
+                                title={UPDATE_EXISTING_HINT}
+                            >
+                                수집마다 메타데이터 갱신
+                            </th>
+                            <th
+                                className={HEADER_CELL}
+                                title={AUTO_ARCHIVE_HINT}
+                            >
+                                파일 아카이빙
+                            </th>
                             <th
                                 className={`${MANAGE_CELL} bg-muted font-medium`}
                             >
@@ -118,8 +135,13 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
         });
     }
 
-    function changeEnabled(enabled: boolean) {
-        toggle.mutate(enabled, {
+    // 나머지 칸은 화면의 대상 값으로 채워 보내므로, 요청 중에 누른 것은 덮어쓰지 않게 무시한다.
+    // 스위치를 disabled로 막으면 누르지 않은 스위치까지 흐려져 깜빡인다
+    function change(changes: Partial<CollectTargetRequest>) {
+        if (toggle.isPending) {
+            return;
+        }
+        toggle.mutate(changes, {
             onError: toastError,
         });
     }
@@ -127,7 +149,7 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
     return (
         <tr className="border-b">
             <td className={CELL}>
-                <span className="block max-w-60 truncate" title={title}>
+                <span className="block max-w-56 truncate" title={title}>
                     {title}
                 </span>
             </td>
@@ -138,10 +160,25 @@ function CollectTargetRow({ target, onEdit, onDelete }: CollectTargetRowProps) {
             <td className={CELL}>{target.lookbackDays}일</td>
             <td className={CELL}>
                 <Switch
-                    aria-label={`${title} 정기 수집`}
+                    aria-label={`${title} 메타데이터 정기 수집`}
                     checked={target.enabled}
-                    disabled={toggle.isPending}
-                    onCheckedChange={changeEnabled}
+                    onCheckedChange={(enabled) => change({ enabled })}
+                />
+            </td>
+            <td className={CELL}>
+                <Switch
+                    aria-label={`${title} 수집마다 메타데이터 갱신`}
+                    checked={target.updateExisting}
+                    onCheckedChange={(updateExisting) =>
+                        change({ updateExisting })
+                    }
+                />
+            </td>
+            <td className={CELL}>
+                <Switch
+                    aria-label={`${title} 파일 아카이빙`}
+                    checked={target.autoArchive}
+                    onCheckedChange={(autoArchive) => change({ autoArchive })}
                 />
             </td>
             <td className={`${MANAGE_CELL} bg-background`}>

@@ -1,12 +1,15 @@
 "use client";
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { ArchiveIcon } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { ArchiveRequestDialog } from "@/features/archive/ArchiveRequestDialog";
 import { useImageSearch } from "@/features/image/queries";
 import { ImageCard } from "@/features/image/search/ImageCard";
 import type { ImageResponse, ImageSearchParams } from "@/features/image/types";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { Button } from "@/shared/components/ui/button";
 
 type ImageResultsProps = {
     searchId: number;
@@ -42,6 +45,7 @@ export function ImageResults({
         refetch,
     } = useImageSearch(searchId, conditions);
     const scrollRef = useRef<HTMLDivElement | null>(null);
+    const [archiving, setArchiving] = useState(false);
 
     const images = data ? data.pages.flatMap((page) => page.content) : [];
 
@@ -107,18 +111,36 @@ export function ImageResults({
     }
 
     const status = statusMessage();
+    // 다 불러와서 건수가 정해진 뒤에만 요청한다
+    const canArchive =
+        !error && !isPending && !hasNextPage && images.length > 0;
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex shrink-0 flex-col gap-3 p-4">
                 <ErrorMessage error={error} onRetry={retry} />
-                <p
+                <div
                     hidden={status === null}
-                    className="text-sm text-muted-foreground"
+                    className="flex items-center justify-between gap-2"
                 >
-                    {status}
-                </p>
+                    <p className="text-sm text-muted-foreground">{status}</p>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!canArchive}
+                        onClick={() => setArchiving(true)}
+                    >
+                        <ArchiveIcon />
+                        아카이빙
+                    </Button>
+                </div>
             </div>
+            <ArchiveRequestDialog
+                open={archiving}
+                conditions={conditions}
+                imageCount={images.length}
+                onClose={() => setArchiving(false)}
+            />
             <div
                 ref={scrollRef}
                 className="min-h-0 flex-1 overflow-y-auto px-4 pb-16"

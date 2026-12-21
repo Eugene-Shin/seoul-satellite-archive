@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { apiUrl } from "@/shared/api/client";
 import { sliceResponseSchema } from "@/shared/api/schemas";
 
 export const sensorTypeSchema = z.enum(["OPTICAL", "SAR"]);
@@ -80,10 +81,35 @@ export const imageFileSchema = z.object({
     bands: z.array(imageFileBandSchema),
 });
 
+export const archiveStatusSchema = z.enum([
+    "QUEUED",
+    "ARCHIVING",
+    "ARCHIVED",
+    "FAILED",
+]);
+
+// 원본 묶음 안의 파일. size는 압축을 푼 크기
+export const archiveEntrySchema = z.object({
+    path: z.string(),
+    size: z.number(),
+});
+
+export const archiveFileSchema = z.object({
+    fileId: z.number(),
+    status: archiveStatusSchema.nullable(),
+    extension: z.string().nullable(),
+    sizeBytes: z.number().nullable(),
+    failureReason: z.string().nullable(),
+    mainBand: z.boolean(),
+    entries: z.array(archiveEntrySchema).nullable(),
+});
+
 export const multiPolygonSchema = z.object({
     type: z.literal("MultiPolygon"),
     coordinates: z.array(z.array(z.array(z.array(z.number())))),
 });
+
+const fileUrlSchema = z.string().transform((url) => apiUrl(url).href);
 
 export const imageResponseSchema = z.object({
     imageId: z.number(),
@@ -101,8 +127,9 @@ export const imageResponseSchema = z.object({
     sar: sarSchema.nullable(),
     footprint: multiPolygonSchema,
     sourceUpdatedAt: z.iso.datetime().nullable(),
-    thumbnailUrl: z.string().nullable(),
-    overlayUrl: z.string().nullable(),
+    // 받은 파일은 서버가 우리 API 경로(/api/files/…)로 준다
+    thumbnailUrl: fileUrlSchema.nullable(),
+    overlayUrl: fileUrlSchema.nullable(),
     collected: z.boolean(),
 });
 

@@ -42,6 +42,8 @@ const TARGET: CollectTarget = {
     nextRunAt: "2026-11-18T18:00:00Z",
     lookbackDays: 7,
     enabled: true,
+    updateExisting: true,
+    autoArchive: true,
     createdAt: "2026-11-17T00:00:00Z",
     updatedAt: "2026-11-17T00:00:00Z",
 };
@@ -64,6 +66,8 @@ describe("missingFields", () => {
                 schedule: { mode: "weekly", time: "03:00", weekdays: [] },
                 lookbackDays: " ",
                 enabled: true,
+                updateExisting: false,
+                autoArchive: false,
                 aoi: "not json",
             }),
         ).toEqual(["collectionId", "schedule", "lookbackDays", "aoi"]);
@@ -79,6 +83,8 @@ describe("toFormValues / toRequest", () => {
             scheduleCron: "0 0 3 * * *",
             lookbackDays: 7,
             enabled: true,
+            updateExisting: true,
+            autoArchive: true,
         });
     });
 });
@@ -91,6 +97,8 @@ describe("requestFromTarget", () => {
             scheduleCron: "0 0 3 * * *",
             lookbackDays: 7,
             enabled: false,
+            updateExisting: true,
+            autoArchive: true,
         });
     });
 });

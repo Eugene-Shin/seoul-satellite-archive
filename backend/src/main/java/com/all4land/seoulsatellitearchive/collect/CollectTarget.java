@@ -49,10 +49,20 @@ public class CollectTarget extends BaseEntity {
 
     private boolean enabled;
 
+    private boolean updateExisting;
+
+    private boolean autoArchive;
+
     public CollectTarget(
-            ImageCollection collection, MultiPolygon aoi, String scheduleCron, Duration lookback, boolean enabled) {
+            ImageCollection collection,
+            MultiPolygon aoi,
+            String scheduleCron,
+            Duration lookback,
+            boolean enabled,
+            boolean updateExisting,
+            boolean autoArchive) {
         this.collection = collection;
-        replaceSettings(aoi, scheduleCron, lookback, enabled);
+        replaceSettings(aoi, scheduleCron, lookback, enabled, updateExisting, autoArchive);
     }
 
     // 마지막 정기 등록(없으면 대상을 만든 시각) 다음의 cron 시각. cron은 한국 시간으로 해석한다
@@ -63,10 +73,18 @@ public class CollectTarget extends BaseEntity {
     }
 
     // 컬렉션은 바꾸지 않는다. 바꾸면 이어받는 조회 시작점이 다른 컬렉션의 기록이 되기 때문이다
-    public void replaceSettings(MultiPolygon aoi, String scheduleCron, Duration lookback, boolean enabled) {
+    public void replaceSettings(
+            MultiPolygon aoi,
+            String scheduleCron,
+            Duration lookback,
+            boolean enabled,
+            boolean updateExisting,
+            boolean autoArchive) {
         this.aoi = aoi;
         this.scheduleCron = scheduleCron;
         this.lookback = lookback;
         this.enabled = enabled;
+        this.updateExisting = updateExisting;
+        this.autoArchive = autoArchive;
     }
 }

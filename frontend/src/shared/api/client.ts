@@ -46,18 +46,23 @@ function toSearchParams(params: QueryParams): URLSearchParams {
     return searchParams;
 }
 
-async function request(
-    path: string,
-    init: RequestInit,
-    params: QueryParams = {},
-): Promise<unknown> {
+// 우리 API 경로를 주소로 바꾼다. 이미 전체 주소(출처 링크)면 그대로 둔다
+export function apiUrl(path: string): URL {
     const baseUrl = process.env.NEXT_PUBLIC_API_URL;
 
     if (!baseUrl) {
         throw new Error("NEXT_PUBLIC_API_URL이 설정되지 않았습니다.");
     }
 
-    const url = new URL(path, baseUrl);
+    return new URL(path, baseUrl);
+}
+
+async function request(
+    path: string,
+    init: RequestInit,
+    params: QueryParams = {},
+): Promise<unknown> {
+    const url = apiUrl(path);
     url.search = toSearchParams(params).toString();
 
     let response: Response;
@@ -103,12 +108,13 @@ export async function apiGet<S extends z.ZodType>(
     return parse(schema, await request(path, { signal }, params));
 }
 
-// 응답 data를 쓰는 POST. 본문 없이 보낸다
+// 응답 data를 쓰는 POST. 본문 없이 보내고, 조건은 쿼리 파라미터로 보낸다
 export async function apiPost<S extends z.ZodType>(
     path: string,
     schema: S,
+    params: QueryParams = {},
 ): Promise<z.infer<S>> {
-    return parse(schema, await request(path, { method: "POST" }));
+    return parse(schema, await request(path, { method: "POST" }, params));
 }
 
 function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {

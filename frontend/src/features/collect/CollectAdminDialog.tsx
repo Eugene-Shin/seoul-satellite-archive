@@ -5,6 +5,7 @@ import { CalendarClockIcon } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
+import { ArchiveJobTable } from "@/features/archive/ArchiveJobTable";
 import { CollectRunTable } from "@/features/collect/CollectRunTable";
 import { CollectTargetTable } from "@/features/collect/CollectTargetTable";
 import { useCollectRuns } from "@/features/collect/queries";
@@ -18,8 +19,14 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/shared/components/ui/dialog";
+import {
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+} from "@/shared/components/ui/tabs";
 
-const LABEL = "수집 관리";
+const LABEL = "수집·아카이빙 관리";
 
 export function CollectAdminDialog() {
     useRunFinishedNotice();
@@ -29,13 +36,34 @@ export function CollectAdminDialog() {
             <DialogTrigger render={<MapToolbarPillButton label={LABEL} />}>
                 <CalendarClockIcon />
             </DialogTrigger>
-            {/* 대상 표는 높이를 제한하고 남은 높이를 실행 이력이 쓴다 */}
             <DialogContent className="flex h-[85vh] w-[90vw] max-w-5xl flex-col sm:max-w-5xl">
                 <DialogHeader>
                     <DialogTitle>{LABEL}</DialogTitle>
                 </DialogHeader>
-                <CollectTargetTable />
-                <CollectRunTable />
+                <Tabs defaultValue="collect" className="min-h-0 flex-1">
+                    <TabsList variant="line" className="shrink-0">
+                        <TabsTrigger value="collect">
+                            메타데이터 수집
+                        </TabsTrigger>
+                        <TabsTrigger value="archive">
+                            아카이빙 진행 현황
+                        </TabsTrigger>
+                    </TabsList>
+                    {/* 대상 표는 높이를 제한하고 남은 높이를 실행 이력이 쓴다 */}
+                    <TabsContent
+                        value="collect"
+                        className="flex min-h-0 flex-col gap-3"
+                    >
+                        <CollectTargetTable />
+                        <CollectRunTable />
+                    </TabsContent>
+                    <TabsContent
+                        value="archive"
+                        className="flex min-h-0 flex-col"
+                    >
+                        <ArchiveJobTable />
+                    </TabsContent>
+                </Tabs>
             </DialogContent>
         </Dialog>
     );
