@@ -8,6 +8,11 @@ spring:
       connection-init-sql: SET TIME ZONE 'Asia/Seoul'
   flyway:
     locations: classpath:db/migration,classpath:db/seed
+  task:
+    scheduling:
+      pool:
+        # 기본 1개면 긴 다운로드·수집이 다른 스케줄 작업을 막는다. @Scheduled 작업 수보다 넉넉하게
+        size: 6
   jpa:
     hibernate:
       ddl-auto: validate
@@ -15,3 +20,10 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        default_batch_fetch_size: 100
+
+app:
+  archive:
+    # 토큰(환경변수 PROVIDER_{CODE}_TOKEN)을 보내도 되는 https 호스트. 하위 도메인 포함, 리다이렉트한 주소도 다시 확인한다
+    token-hosts:
+      EARTHDATA: earthdatacloud.nasa.gov, asf.alaska.edu
